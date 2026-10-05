@@ -35,6 +35,26 @@ function TaskForm({ onClose, task }) {
   );
   const [error, setError] = useState('');
 
+  /*
+   * Across a semester the same recurring task (e.g. "CS50P",
+   * "Assignment Submission") gets created week after week, so the
+   * raw task list ends up with many near-duplicate names and the
+   * dropdown turns into a wall of look-alike entries. Keep this
+   * list down to one entry per distinct name - the most recently
+   * created task with that name - so picking a dependency is
+   * actually usable.
+   */
+  const dependencyOptions = (() => {
+    const byName = new Map();
+
+    for (const t of tasks) {
+      if (t.id === undefined || t.id === task?.id) continue;
+      byName.set(t.name, t);
+    }
+
+    return Array.from(byName.values());
+  })();
+
   async function handleSubmit(e) {
     e.preventDefault();
     setError('');
@@ -213,18 +233,16 @@ function TaskForm({ onClose, task }) {
             value={dependsOn}
             onChange={(e) => setDependsOn(e.target.value)}
           >
-            <option value="">No dependency</option>
+          <option value="">No dependency</option>
 
-            {tasks
-              .filter((t) => t.id !== undefined && t.id !== task?.id)
-              .map((t) => (
-                <option
-                  key={t.id}
-                  value={t.id}
-                >
-                  {t.name}
-                </option>
-              ))}
+            {dependencyOptions.map((t) => (
+              <option
+                key={t.id}
+                value={t.id}
+              >
+                {t.name}
+              </option>
+            ))}
           </select>
         </div>
 

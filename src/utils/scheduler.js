@@ -220,9 +220,9 @@ export function generateSchedule(week, tasks) {
 
     // If the task has mini-tasks, allow it to be split
     // at mini-task boundaries.
-    if (miniTasks.length > 1) {
-      let remainingTaskMinutes = totalMinutes;
+        if (miniTasks.length > 1) {
       let firstScheduledDay = null;
+      let anyUnfilled = false;
 
       for (const miniTask of miniTasks) {
         const minutes = Math.max(
@@ -232,7 +232,8 @@ export function generateSchedule(week, tasks) {
 
         if (minutes <= 0) continue;
 
-        let placed = false;
+        // First choice: fit this mini-task whole on a single day.
+        let placedWhole = false;
 
         for (
           let i = earliestDay;
@@ -254,27 +255,61 @@ export function generateSchedule(week, tasks) {
               firstScheduledDay = i;
             }
 
-            remainingTaskMinutes -= minutes;
-            placed = true;
+            placedWhole = true;
             break;
           }
         }
 
-        if (!placed) {
-          unscheduled.push({
+        if (placedWhole) continue;
+
+        // It doesn't fit whole on any single day. Rather than
+        // dropping it outright, pack it across whatever leftover
+        // capacity exists over multiple days (an hour here, nine
+        // minutes there) - same idea as the whole-task auto-split
+        // fallback below, just applied to one mini-task's slice of
+        // the work instead of the full task.
+        let miniRemaining = minutes;
+
+        for (
+          let i = earliestDay;
+          i <= latestDay && miniRemaining > 0;
+          i++
+        ) {
+          const day = DAYS[i];
+          const available = remaining[day];
+
+          if (available < AUTO_SPLIT_MIN_MINUTES) continue;
+
+          const chunkMinutes = Math.min(available, miniRemaining);
+
+          days[day].push({
             taskId: task.id,
-            reason: 'insufficient-capacity-partial',
+            minutes: chunkMinutes,
+            miniTaskIds: [miniTask.id],
           });
 
-          break;
+          remaining[day] -= chunkMinutes;
+          miniRemaining -= chunkMinutes;
+
+          if (firstScheduledDay === null) {
+            firstScheduledDay = i;
+          }
+        }
+
+        if (miniRemaining > 0) {
+          anyUnfilled = true;
         }
       }
 
-      if (
-        remainingTaskMinutes <= 0 &&
-        firstScheduledDay !== null
-      ) {
+      if (firstScheduledDay !== null) {
         taskDay.set(task.id, firstScheduledDay);
+      }
+
+      if (anyUnfilled) {
+        unscheduled.push({
+          taskId: task.id,
+          reason: 'insufficient-capacity-partial',
+        });
       }
 
       continue;

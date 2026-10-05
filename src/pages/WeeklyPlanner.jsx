@@ -471,9 +471,24 @@ export default function WeeklyPlanner() {
   // Remembers the last non-zero hours typed for each day, so
   // unchecking "available" and rechecking it later restores a
   // sensible number instead of always resetting to a default.
-  const [rememberedHours, setRememberedHours] = useState(
+    const [rememberedHours, setRememberedHours] = useState(
     () => activeWeek?.capacities || {}
   );
+
+  // Tracked independently from the hours value itself - otherwise
+  // clearing the number field to type a new amount (which briefly
+  // makes the value 0/empty) would read as "not available" and
+  // disable the input before a new number could be typed. The
+  // checkbox is the only thing that changes this; typing in the
+  // hours field never does.
+  const [dayAvailable, setDayAvailable] = useState(() => {
+    const init = {};
+    DAYS.forEach((d) => {
+      init[d] = Number(activeWeek?.capacities?.[d]) > 0;
+    });
+    return init;
+  });
+
 
   if (!activeWeek) {
     return (
@@ -519,9 +534,9 @@ export default function WeeklyPlanner() {
           </p>
         )}
         <div className="row" style={{ flexWrap: 'wrap', gap: 16, marginTop: 8 }}>
-          {DAYS.map((d) => {
+                    {DAYS.map((d) => {
             const hours = activeWeek.capacities[d];
-            const isAvailable = Number(hours) > 0;
+            const isAvailable = dayAvailable[d];
 
             return (
               <div key={d} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -536,9 +551,12 @@ export default function WeeklyPlanner() {
                         type="checkbox"
                         checked={isAvailable}
                         onChange={(e) => {
-                          const nextHours = e.target.checked
+                          const checked = e.target.checked;
+                          const nextHours = checked
                             ? (rememberedHours[d] || 4)
                             : 0;
+
+                          setDayAvailable((a) => ({ ...a, [d]: checked }));
 
                           updateWeek(activeWeek.id, {
                             capacities: {
@@ -562,6 +580,10 @@ export default function WeeklyPlanner() {
                           setRememberedHours((r) => ({ ...r, [d]: value }));
                         }
 
+                        // Typing here never touches availability -
+                        // only the checkbox does. This lets the
+                        // field pass through 0 / empty mid-edit
+                        // without disabling itself.
                         updateWeek(activeWeek.id, { capacities: { ...activeWeek.capacities, [d]: value } });
                       }}
                       style={{ width: 70, opacity: isAvailable ? 1 : 0.5 }}
