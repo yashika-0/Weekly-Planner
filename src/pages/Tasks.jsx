@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useId, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { formatMinutes } from '../utils/dates';
+import PageHeader from '../components/PageHeader';
+import EmptyState from '../components/EmptyState';
 
 function TaskForm({ onClose, task }) {
+  const formId = useId();
   const {
     activeWeek,
     folders,
@@ -137,7 +140,7 @@ function TaskForm({ onClose, task }) {
   }
 
   return (
-    <div className="card" style={{ marginBottom: 20 }}>
+    <div className="card section-gap">
       <div className="row-between">
         <h2>{isEditing ? 'Edit task' : 'New task'}</h2>
 
@@ -152,8 +155,9 @@ function TaskForm({ onClose, task }) {
 
       <form onSubmit={handleSubmit}>
         <div className="field">
-          <label>Task name</label>
+          <label htmlFor={`${formId}-name`}>Task name</label>
           <input
+            id={`${formId}-name`}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Complete CS50P problem set"
@@ -162,8 +166,9 @@ function TaskForm({ onClose, task }) {
 
         <div className="grid-2">
           <div className="field">
-            <label>Hours</label>
+            <label htmlFor={`${formId}-hours`}>Hours</label>
             <input
+              id={`${formId}-hours`}
               type="number"
               min="0"
               value={hours}
@@ -173,8 +178,9 @@ function TaskForm({ onClose, task }) {
           </div>
 
           <div className="field">
-            <label>Minutes</label>
-              <input
+            <label htmlFor={`${formId}-minutes`}>Minutes</label>
+            <input
+              id={`${formId}-minutes`}
               type="number"
               min="0"
               max="59"
@@ -186,8 +192,9 @@ function TaskForm({ onClose, task }) {
         </div>
 
         <div className="field">
-          <label>Deadline (optional)</label>
+          <label htmlFor={`${formId}-deadline`}>Deadline (optional)</label>
           <input
+            id={`${formId}-deadline`}
             type="date"
             value={deadline}
             onChange={(e) => setDeadline(e.target.value)}
@@ -196,9 +203,10 @@ function TaskForm({ onClose, task }) {
 
         <div className="grid-2">
           <div className="field">
-            <label>Folder</label>
+            <label htmlFor={`${formId}-folder`}>Folder</label>
 
             <select
+              id={`${formId}-folder`}
               value={folderId}
               onChange={(e) => setFolderId(e.target.value)}
             >
@@ -216,9 +224,10 @@ function TaskForm({ onClose, task }) {
           </div>
 
           <div className="field">
-            <label>New folder (optional)</label>
+            <label htmlFor={`${formId}-new-folder`}>New folder (optional)</label>
 
             <input
+              id={`${formId}-new-folder`}
               value={newFolder}
               onChange={(e) => setNewFolder(e.target.value)}
               placeholder="Create a new folder"
@@ -227,13 +236,14 @@ function TaskForm({ onClose, task }) {
         </div>
 
         <div className="field">
-          <label>Depends on (optional)</label>
+          <label htmlFor={`${formId}-depends-on`}>Depends on (optional)</label>
 
           <select
+            id={`${formId}-depends-on`}
             value={dependsOn}
             onChange={(e) => setDependsOn(e.target.value)}
           >
-          <option value="">No dependency</option>
+            <option value="">No dependency</option>
 
             {dependencyOptions.map((t) => (
               <option
@@ -247,9 +257,10 @@ function TaskForm({ onClose, task }) {
         </div>
 
         <div className="field">
-          <label>Mini-tasks (optional)</label>
+          <label htmlFor={`${formId}-mini-tasks`}>Mini-tasks (optional)</label>
 
           <textarea
+            id={`${formId}-mini-tasks`}
             value={miniTasksText}
             onChange={(e) => setMiniTasksText(e.target.value)}
             placeholder={
@@ -258,7 +269,7 @@ function TaskForm({ onClose, task }) {
             rows={5}
           />
 
-          <small style={{ color: 'var(--text-muted)' }}>
+          <small>
             Each line becomes an actionable mini-task.
             {isEditing &&
               ' Renaming or removing a line resets that mini-task\u2019s completion status.'}
@@ -266,13 +277,7 @@ function TaskForm({ onClose, task }) {
         </div>
 
         {activeWeek && (
-          <label
-            className="row"
-            style={{
-              marginBottom: 16,
-              cursor: 'pointer',
-            }}
-          >
+          <label className="check section-gap">
             <input
               type="checkbox"
               checked={addToWeek}
@@ -286,7 +291,7 @@ function TaskForm({ onClose, task }) {
         )}
 
         {error && (
-          <p style={{ color: 'var(--coral)' }}>
+          <p className="error-text" role="alert">
             {error}
           </p>
         )}
@@ -310,6 +315,7 @@ function TaskRow({ task }) {
     updateTask,
     deleteTask,
     toggleTaskDone,
+    reopenTask,
   } = useApp();
 
   const [editing, setEditing] = useState(false);
@@ -366,13 +372,7 @@ function TaskRow({ task }) {
   }
 
   async function handleReopen() {
-    const scheduled = findScheduledDay();
-
-    if (scheduled) {
-      await toggleTaskDone(scheduled.week.id, scheduled.day, task.id);
-    } else {
-      await updateTask(task.id, { status: 'active' });
-    }
+    await reopenTask(task.id);
   }
 
   async function handleDelete() {
@@ -387,20 +387,13 @@ function TaskRow({ task }) {
 
   return (
     <div
-      className="card"
-      style={{ marginBottom: 12 }}
+      className={`card task-card${task.status === 'done' ? ' is-done' : ''}`}
     >
-      <div className="row-between">
+      <div className="row-between task-head">
         <div>
           <h3>{task.name}</h3>
 
-          <div
-            className="row"
-            style={{
-              marginTop: 6,
-              flexWrap: 'wrap',
-            }}
-          >
+          <div className="row row-wrap task-meta">
             <span className="badge">
               {formatMinutes(task.estimatedMinutes)}
             </span>
@@ -445,24 +438,13 @@ function TaskRow({ task }) {
       </div>
 
       {hasMiniTasks && (
-        <p
-          style={{
-            color: 'var(--text-muted)',
-            marginTop: 12,
-          }}
-        >
+        <p className="task-note">
           Completion is tracked through the mini-tasks
           on the Today page.
         </p>
       )}
 
-      <div
-        className="row"
-        style={{
-          marginTop: 14,
-          flexWrap: 'wrap',
-        }}
-      >
+      <div className="row row-wrap task-actions">
         {task.status === 'done' ? (
           <button
             className="btn btn-ghost"
@@ -505,13 +487,7 @@ function TaskRow({ task }) {
       </div>
 
       {editing && (
-        <div
-          style={{
-            marginTop: 14,
-            paddingTop: 14,
-            borderTop: '1px solid var(--border)',
-          }}
-        >
+        <div className="task-edit">
           <TaskForm
             task={task}
             onClose={() => setEditing(false)}
@@ -548,22 +524,17 @@ export default function Tasks() {
 
   return (
     <div className="tasks-page">
-      <div className="page-header">
-        <div>
-          <h1>Tasks</h1>
-          <p>
-            Manage the work that can be scheduled into
-            your weeks.
-          </p>
-        </div>
-
+      <PageHeader
+        title="Tasks"
+        description="Manage the work that can be scheduled into your weeks."
+      >
         <button
           className="btn btn-primary"
           onClick={() => setShowForm(!showForm)}
         >
           {showForm ? 'Close' : '+ New task'}
         </button>
-      </div>
+      </PageHeader>
 
       {showForm && (
         <TaskForm
@@ -572,19 +543,19 @@ export default function Tasks() {
       )}
 
       {tasks.length === 0 ? (
-        <div className="empty-state">
+        <EmptyState>
           <p>
             No tasks yet. Create your first task to begin.
           </p>
-        </div>
+        </EmptyState>
       ) : (
         Object.entries(grouped).map(
           ([folderId, folderTasks]) => (
             <section
               key={folderId}
-              style={{ marginBottom: 28 }}
+              className="folder-section"
             >
-              <h2>
+              <h2 className="folder-title">
                 {folderId === 'unfiled'
                   ? 'Unfiled'
                   : folderMap[folderId]?.name ||

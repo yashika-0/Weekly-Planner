@@ -1,8 +1,11 @@
-import React, { useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { DAYS, DAY_LABELS, formatMinutes, formatShort, isoDate, mondayOf } from '../utils/dates';
+import PageHeader from '../components/PageHeader';
+import EmptyState from '../components/EmptyState';
 
 function CreateWeekForm() {
+  const formId = useId();
   const { createWeek } = useApp();
   const [startDate, setStartDate] = useState(isoDate(mondayOf()));
   const [dayMode, setDayMode] = useState('whole'); // 'whole' | 'custom'
@@ -63,13 +66,13 @@ function CreateWeekForm() {
     <form className="card" onSubmit={submit}>
       <h3>Set up this week</h3>
       <div className="field">
-        <label>Week starts (Monday)</label>
-        <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        <label htmlFor={`${formId}-start-date`}>Week starts (Monday)</label>
+        <input id={`${formId}-start-date`} type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
       </div>
 
-      <div className="field">
-        <label>Which days are you planning for?</label>
-        <div className="row" style={{ gap: 8 }}>
+      <div className="field" role="group" aria-labelledby={`${formId}-day-mode-label`}>
+        <span className="field-label" id={`${formId}-day-mode-label`}>Which days are you planning for?</span>
+        <div className="row row-wrap">
           <button
             type="button"
             className={`btn ${dayMode === 'whole' ? 'btn-primary' : ''}`}
@@ -86,7 +89,7 @@ function CreateWeekForm() {
           </button>
         </div>
         {dayMode === 'custom' && (
-          <p style={{ marginTop: 6 }}>
+          <p className="field-hint">
             Useful if you're setting this up partway through the
             week - just uncheck the days that have already passed
             or that you don't have available.
@@ -95,14 +98,13 @@ function CreateWeekForm() {
       </div>
 
       {dayMode === 'custom' && (
-        <div className="field">
-          <label>Available days</label>
-          <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
+        <div className="field" role="group" aria-labelledby={`${formId}-available-days-label`}>
+          <span className="field-label" id={`${formId}-available-days-label`}>Available days</span>
+          <div className="row row-wrap day-options">
             {DAYS.map((d) => (
               <label
                 key={d}
-                className="row"
-                style={{ gap: 6, cursor: 'pointer' }}
+                className="check"
               >
                 <input
                   type="checkbox"
@@ -116,24 +118,25 @@ function CreateWeekForm() {
         </div>
       )}
 
-      <div className="field">
-        <label>Available hours per day</label>
-        <div className="row" style={{ flexWrap: 'wrap', gap: 12 }}>
+      <div className="field" role="group" aria-labelledby={`${formId}-hours-per-day-label`}>
+        <span className="field-label" id={`${formId}-hours-per-day-label`}>Available hours per day</span>
+        <div className="day-inputs">
           {DAYS.map((d) => {
             const isAvailable =
               dayMode === 'whole' ||
               availableDays.includes(d);
 
             return (
-              <div key={d} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{DAY_LABELS[d]}</span>
+              <div key={d} className="day-cell">
+                <label htmlFor={`${formId}-cap-${d}`} className="day-cell-label">{DAY_LABELS[d]}</label>
                 <input
+                  id={`${formId}-cap-${d}`}
                   type="number" min="0" max="24" step="0.5"
                   value={isAvailable ? capacities[d] : 0}
                   disabled={!isAvailable}
                   onChange={(e) => setCapacities((c) => ({ ...c, [d]: Number(e.target.value) }))}
                   onWheel={(e) => e.target.blur()}
-                  style={{ width: 70, opacity: isAvailable ? 1 : 0.5 }}
+                  className="hours-input"
                 />
               </div>
             );
@@ -147,6 +150,7 @@ function CreateWeekForm() {
 }
 
 function CommitmentsEditor({ week }) {
+  const formId = useId();
   const { updateWeek } = useApp();
   const [name, setName] = useState('');
   const [day, setDay] = useState('mon');
@@ -165,25 +169,28 @@ function CommitmentsEditor({ week }) {
   };
 
   return (
-    <div className="card" style={{ marginBottom: 20 }}>
+    <div className="card section-gap">
       <h3>Fixed commitments</h3>
-      <p style={{ marginTop: -6 }}>These consume capacity before tasks are scheduled — a contest, a class, anything already fixed.</p>
+      <p>These consume capacity before tasks are scheduled — a contest, a class, anything already fixed.</p>
       {week.fixedCommitments?.length > 0 && (
-        <div style={{ marginBottom: 14 }}>
+        <div className="commitment-list">
           {week.fixedCommitments.map((c) => (
-            <div key={c.id} className="row-between" style={{ padding: '6px 0', borderBottom: '1px solid var(--border)' }}>
+            <div key={c.id} className="row-between list-row">
               <span>{c.name} — {DAY_LABELS[c.day]} · {formatMinutes(c.hours * 60)}</span>
               <button className="btn btn-ghost" onClick={() => remove(c.id)}>Remove</button>
             </div>
           ))}
         </div>
       )}
-      <form className="row" onSubmit={add}>
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="CodeChef contest" style={{ flex: 1 }} />
-        <select value={day} onChange={(e) => setDay(e.target.value)}>
+      <form className="row row-wrap commitment-form" onSubmit={add}>
+        <label htmlFor={`${formId}-name`} className="sr-only">Commitment name</label>
+        <input id={`${formId}-name`} value={name} onChange={(e) => setName(e.target.value)} placeholder="CodeChef contest" className="grow" />
+        <label htmlFor={`${formId}-day`} className="sr-only">Commitment day</label>
+        <select id={`${formId}-day`} value={day} onChange={(e) => setDay(e.target.value)}>
           {DAYS.map((d) => <option key={d} value={d}>{DAY_LABELS[d]}</option>)}
         </select>
-        <input type="number" min="0" step="0.5" value={hours} onChange={(e) => setHours(e.target.value)} onWheel={(e) => e.target.blur()} placeholder="hours" style={{ width: 80 }} />
+        <label htmlFor={`${formId}-hours`} className="sr-only">Commitment hours</label>
+        <input id={`${formId}-hours`} type="number" min="0" step="0.5" value={hours} onChange={(e) => setHours(e.target.value)} onWheel={(e) => e.target.blur()} placeholder="hours" className="hours-input" />
         <button type="submit" className="btn">Add</button>
       </form>
     </div>
@@ -197,7 +204,7 @@ function ScheduleView({ week, tasksById }) {
     return (
       <div className="card">
         <h3>Plan not generated yet</h3>
-        <p style={{ color: 'var(--text-muted)' }}>
+        <p>
           Add your fixed commitments and tasks, then generate the weekly plan.
         </p>
       </div>
@@ -211,14 +218,8 @@ function ScheduleView({ week, tasksById }) {
   return (
     <div>
       {over && (
-        <div
-          className="card"
-          style={{
-            borderColor: 'var(--coral-dim)',
-            marginBottom: 20,
-          }}
-        >
-          <h3 style={{ color: 'var(--coral)' }}>
+        <div className="card notice section-gap">
+          <h3>
             Your weekly workload exceeds your available capacity.
           </h3>
 
@@ -231,13 +232,7 @@ function ScheduleView({ week, tasksById }) {
       )}
 
       {unscheduled.length > 0 && (
-        <div
-          className="card"
-          style={{
-            borderColor: 'var(--coral-dim)',
-            marginBottom: 20,
-          }}
-        >
+        <div className="card notice section-gap">
           <h3>Unscheduled</h3>
 
           {unscheduled.map((u) => {
@@ -259,7 +254,7 @@ function ScheduleView({ week, tasksById }) {
             return (
               <p
                 key={u.taskId}
-                style={{ margin: '4px 0' }}
+                className="unsched-line"
               >
                 · <strong>{task.name}</strong> — {reason}
               </p>
@@ -294,46 +289,23 @@ function ScheduleView({ week, tasksById }) {
 
         return (
           <div
-            className="card"
+            className="card day-plan"
             key={d}
-            style={{ marginBottom: 14 }}
           >
             <div className="row-between">
-              <h3 style={{ marginBottom: 4 }}>
+              <h3>
                 {DAY_LABELS[d]}
               </h3>
 
-              <span
-                className="mono"
-                style={{
-                  color: 'var(--text-muted)',
-                  fontSize: '0.85rem',
-                }}
-              >
+              <span className="mono workload">
                 Total workload: {formatMinutes(totalPlannedMinutes)}
               </span>
             </div>
 
             {/* Fixed commitments */}
             {dayCommitments.length > 0 && (
-              <div
-                style={{
-                  marginTop: 10,
-                  marginBottom: 8,
-                  padding: '8px 10px',
-                  borderRadius: 8,
-                  background: 'var(--surface-2)',
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: '0.75rem',
-                    color: 'var(--text-muted)',
-                    marginBottom: 6,
-                    textTransform: 'uppercase',
-                    letterSpacing: '0.04em',
-                  }}
-                >
+              <div className="commit-box">
+                <div className="eyebrow">
                   Fixed commitments
                 </div>
 
@@ -346,21 +318,13 @@ function ScheduleView({ week, tasksById }) {
                   return (
                     <div
                       key={commitment.id}
-                      className="row-between"
-                      style={{
-                        padding: '5px 0',
-                      }}
+                      className="row-between commit-line"
                     >
                       <span>
                         {commitment.name}
                       </span>
 
-                      <span
-                        className="mono"
-                        style={{
-                          color: 'var(--text-muted)',
-                        }}
-                      >
+                      <span className="mono muted">
                         {formatMinutes(minutes)}
                       </span>
                     </div>
@@ -371,22 +335,13 @@ function ScheduleView({ week, tasksById }) {
 
             {/* Scheduled tasks */}
             {entries.length === 0 && dayCommitments.length === 0 && (
-              <p
-                style={{
-                  color: 'var(--text-muted)',
-                }}
-              >
+              <p className="muted">
                 Nothing scheduled.
               </p>
             )}
 
             {entries.length > 0 && (
-              <div
-                style={{
-                  marginTop:
-                    dayCommitments.length > 0 ? 10 : 0,
-                }}
-              >
+              <div className="entry-list">
                 {entries.map((entry, i) => {
                   const task = tasksById[entry.taskId];
 
@@ -395,38 +350,21 @@ function ScheduleView({ week, tasksById }) {
                   return (
                     <div
                       key={i}
-                      style={{
-                        padding: '6px 0',
-                        borderTop:
-                          i > 0
-                            ? '1px solid var(--border)'
-                            : 'none',
-                      }}
+                      className="entry"
                     >
                       <div className="row-between">
                         <span>
                           {i + 1}. {task.name}
                         </span>
 
-                        <span
-                          className="mono"
-                          style={{
-                            color: 'var(--text-muted)',
-                          }}
-                        >
+                        <span className="mono muted">
                           {formatMinutes(entry.minutes)}
                         </span>
                       </div>
 
                                             {entry.miniTaskIds &&
                         entry.miniTaskIds.length > 0 && (
-                          <div
-                            style={{
-                              paddingLeft: 18,
-                              color: 'var(--text-muted)',
-                              fontSize: '0.85rem',
-                            }}
-                          >
+                          <div className="entry-note">
                             Partial:{' '}
                             {task.miniTasks
                               .filter((mt) =>
@@ -440,13 +378,7 @@ function ScheduleView({ week, tasksById }) {
                         )}
 
                       {entry.autoSplit && (
-                        <div
-                          style={{
-                            paddingLeft: 18,
-                            color: 'var(--text-muted)',
-                            fontSize: '0.85rem',
-                          }}
-                        >
+                        <div className="entry-note">
                           Didn't fit in one sitting — session{' '}
                           {entry.autoSplit.part} of{' '}
                           {entry.autoSplit.total}
@@ -465,13 +397,14 @@ function ScheduleView({ week, tasksById }) {
 }
 
 export default function WeeklyPlanner() {
+  const capacityFormId = useId();
   const { activeWeek, tasks, tasksById, regenerateSchedule, updateWeek } = useApp();
   const [editingCapacity, setEditingCapacity] = useState(false);
 
   // Remembers the last non-zero hours typed for each day, so
   // unchecking "available" and rechecking it later restores a
   // sensible number instead of always resetting to a default.
-    const [rememberedHours, setRememberedHours] = useState(
+  const [rememberedHours, setRememberedHours] = useState(
     () => activeWeek?.capacities || {}
   );
 
@@ -489,11 +422,26 @@ export default function WeeklyPlanner() {
     return init;
   });
 
+  // Re-sync local capacity editor state only when the active week identity
+  // changes (e.g., creating a week without remounting WeeklyPlanner), so
+  // legitimate in-place edits to capacities never reset dayAvailable.
+  const activeWeekId = activeWeek?.id || null;
+  useEffect(() => {
+    setEditingCapacity(false);
+    setRememberedHours(activeWeek?.capacities || {});
+    const init = {};
+    DAYS.forEach((d) => {
+      init[d] = Number(activeWeek?.capacities?.[d]) > 0;
+    });
+    setDayAvailable(init);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeWeekId]);
+
 
   if (!activeWeek) {
     return (
       <div className="planner-page">
-        <div className="page-header"><h1>Weekly Planner</h1></div>
+        <PageHeader title="Weekly Planner" />
         <CreateWeekForm />
       </div>
     );
@@ -503,17 +451,18 @@ export default function WeeklyPlanner() {
 
   return (
     <div className="planner-page">
-      <div className="page-header">
-        <div>
-          <h1>Weekly Planner</h1>
-          <p>Week of {formatShort(activeWeek.startDate)} · {weekTasks.length} tasks in this week's pool</p>
-        </div>
+      <PageHeader
+        title="Weekly Planner"
+        description={`Week of ${formatShort(activeWeek.startDate)} · ${weekTasks.length} tasks in this week's pool`}
+      >
         <button className="btn btn-primary" onClick={() => regenerateSchedule(activeWeek.id)}>
           {activeWeek.schedule ? 'Regenerate plan' : 'Generate weekly plan'}
         </button>
-      </div>
+      </PageHeader>
 
-                <div className="card" style={{ marginBottom: 20 }}>
+      <div className="planner-layout">
+      <div className="planner-side">
+      <div className="card section-gap">
         <div className="row-between">
           <h3>Daily capacity</h3>
           <button className="btn btn-ghost" onClick={() => setEditingCapacity((v) => !v)}>
@@ -521,34 +470,32 @@ export default function WeeklyPlanner() {
           </button>
         </div>
         {!editingCapacity && (
-          <p style={{ marginTop: -6, color: 'var(--text-muted)' }}>
+          <p>
             Setting this up partway through the week? Click Edit
             to mark which days are still available.
           </p>
         )}
         {editingCapacity && (
-          <p style={{ marginTop: -6 }}>
+          <p>
             Uncheck a day to mark it unavailable this week -
             handy for days that have already passed, or days you
             know you won't have time.
           </p>
         )}
-        <div className="row" style={{ flexWrap: 'wrap', gap: 16, marginTop: 8 }}>
+        <div className="day-inputs">
                     {DAYS.map((d) => {
             const hours = activeWeek.capacities[d];
             const isAvailable = dayAvailable[d];
 
             return (
-              <div key={d} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-                <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>{DAY_LABELS[d]}</span>
+              <div key={d} className="day-cell">
                 {editingCapacity ? (
                   <>
-                    <label
-                      className="row"
-                      style={{ gap: 4, cursor: 'pointer', marginBottom: 2 }}
-                    >
+                    <label htmlFor={`${capacityFormId}-${d}`} className="day-cell-label">{DAY_LABELS[d]}</label>
+                    <label className="check check-sm">
                       <input
                         type="checkbox"
+                        aria-label={`${DAY_LABELS[d]} available`}
                         checked={isAvailable}
                         onChange={(e) => {
                           const checked = e.target.checked;
@@ -566,10 +513,12 @@ export default function WeeklyPlanner() {
                           });
                         }}
                       />
-                      <span style={{ fontSize: '0.72rem' }}>Available</span>
+                      <span className="check-label">Available</span>
                     </label>
-                     <input
+                    <input
+                      id={`${capacityFormId}-${d}`}
                       type="number" min="0" max="24" step="0.5"
+                      aria-label={`${DAY_LABELS[d]} available hours`}
                       value={hours}
                       disabled={!isAvailable}
                       onWheel={(e) => e.target.blur()}
@@ -586,11 +535,14 @@ export default function WeeklyPlanner() {
                         // without disabling itself.
                         updateWeek(activeWeek.id, { capacities: { ...activeWeek.capacities, [d]: value } });
                       }}
-                      style={{ width: 70, opacity: isAvailable ? 1 : 0.5 }}
+                      className="hours-input"
                     />
                   </>
                 ) : (
-                  <span className="mono">{hours}h</span>
+                  <>
+                    <span className="day-cell-label">{DAY_LABELS[d]}</span>
+                    <span className="mono">{hours}h</span>
+                  </>
                 )}
               </div>
             );
@@ -599,14 +551,18 @@ export default function WeeklyPlanner() {
       </div>
 
       <CommitmentsEditor week={activeWeek} />
+      </div>
 
+      <div className="planner-main">
       {weekTasks.length === 0 ? (
-        <div className="empty-state">
+        <EmptyState>
           <p>No tasks assigned to this week yet. Add tasks from the Tasks page, or add existing ones there.</p>
-        </div>
+        </EmptyState>
       ) : (
         <ScheduleView week={activeWeek} tasksById={tasksById} />
       )}
+      </div>
+      </div>
     </div>
   );
 }

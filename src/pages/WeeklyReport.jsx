@@ -1,6 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { DAY_LABELS, formatMinutes } from '../utils/dates';
+import PageHeader from '../components/PageHeader';
+import StatTile from '../components/StatTile';
+import EmptyState from '../components/EmptyState';
+import ProgressBar from '../components/ProgressBar';
 
 export default function WeeklyReport() {
   const {
@@ -24,12 +28,7 @@ export default function WeeklyReport() {
 if (closed) {
     return (
       <section className="weekly-report-page">
-        <div className="page-header">
-          <div>
-            <h1>Weekly Report</h1>
-            <p>Review your completed week.</p>
-          </div>
-        </div>
+        <PageHeader title="Weekly Report" description="Review your completed week." />
 
         <div className="card">
           <h3>Week closed</h3>
@@ -48,14 +47,9 @@ if (closed) {
 
     return (
       <section className="weekly-report-page">
-        <div className="page-header">
-          <div>
-            <h1>Weekly Report</h1>
-            <p>Review your completed week.</p>
-          </div>
-        </div>
+        <PageHeader title="Weekly Report" description="Review your completed week." />
 
-        <div className="card empty-state">
+        <EmptyState className="card">
           <h3>No active week</h3>
           <p>
             Create a week from the Weekly Planner to generate a report.
@@ -67,7 +61,7 @@ if (closed) {
               {latestReport.startDate}.
             </p>
           )}
-        </div>
+        </EmptyState>
       </section>
     );
   }
@@ -75,19 +69,14 @@ if (closed) {
   if (!report) {
     return (
       <section className="weekly-report-page">
-        <div className="page-header">
-          <div>
-            <h1>Weekly Report</h1>
-            <p>Generate a schedule first.</p>
-          </div>
-        </div>
+        <PageHeader title="Weekly Report" description="Generate a schedule first." />
 
-        <div className="card empty-state">
+        <EmptyState className="card">
           <h3>No report available</h3>
           <p>
             Generate the weekly plan before reviewing performance.
           </p>
-        </div>
+        </EmptyState>
       </section>
     );
   }
@@ -109,36 +98,28 @@ if (closed) {
 
   return (
     <section className="weekly-report-page">
-      <div className="page-header">
-        <div>
-          <h1>Weekly Report</h1>
-          <p>
-            Week starting {activeWeek.startDate}
-          </p>
-        </div>
-      </div>
+      <PageHeader
+        title="Weekly Report"
+        description={`Week starting ${activeWeek.startDate}`}
+      />
 
-            <div className="grid-3">
-            <div className="card stat">
-              <span>Completion</span>
-              <strong>
-                {overall.pct === null ? '—' : `${overall.pct}%`}
-              </strong>
-            </div>
-
-            <div className="card stat">
-              <span>Actionable items</span>
-              <strong>
-                {overall.completedItems}/{overall.totalItems}
-              </strong>
-            </div>
-
-            <div className="card stat">
-              <span>Planned time</span>
-              <strong>
-                {formatMinutes(overall.plannedMinutes)}
-              </strong>
-            </div>
+      <div className="card-stack">
+          <div className="grid-3">
+            <StatTile
+              className="stat-accent"
+              value={overall.pct === null ? '—' : `${overall.pct}%`}
+              label="Completion"
+            >
+              <ProgressBar pct={overall.pct} label="Weekly completion" />
+            </StatTile>
+            <StatTile
+              value={`${overall.completedItems}/${overall.totalItems}`}
+              label="Actionable items"
+            />
+            <StatTile
+              value={formatMinutes(overall.plannedMinutes)}
+              label="Planned time"
+            />
           </div>
 
           <div className="card">
@@ -146,15 +127,16 @@ if (closed) {
 
             <div className="grid-2">
               {dayStats.map((day) => (
-                <div key={day.day} className="card">
+                <div key={day.day} className="day-card">
                   <div className="row-between">
                     <strong>{DAY_LABELS[day.day]}</strong>
-                    <span>
+                    <span className="mono day-card-pct">
                       {day.pct === null
                         ? '—'
                         : `${day.pct}%`}
                     </span>
                   </div>
+                  <ProgressBar pct={day.pct} label={`${DAY_LABELS[day.day]} completion`} />
 
                   <p>
                     {day.completedItems}/{day.totalItems} actionable
@@ -190,8 +172,7 @@ if (closed) {
                   return (
                     <label
                       key={taskId}
-                      className="row"
-                      style={{ marginBottom: '0.75rem' }}
+                      className="check"
                     >
                       <input
                         type="checkbox"
@@ -207,7 +188,7 @@ if (closed) {
             )}
           </div>
 
-          <div className="card">
+          <div className="card close-card">
             <h2>Close week</h2>
             <p>
               Closing the week saves this report. Only the incomplete
@@ -221,6 +202,7 @@ if (closed) {
               Close Week
               </button>
           </div>
+      </div>
     </section>
   );
 }

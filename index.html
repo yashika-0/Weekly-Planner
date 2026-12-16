@@ -3,7 +3,24 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
     <title>StudyPlanner</title>
+    <style>
+      /* Hidden only while the saved theme is being read (see ThemeProvider). */
+      html[data-theme-pending] body { visibility: hidden; }
+    </style>
+    <script>
+      /* Independent safety net: whatever happens to the app bundle or the
+         database, the page is shown (light theme) after 1.5 seconds. */
+      (function () {
+        var root = document.documentElement;
+        root.setAttribute('data-theme-pending', '');
+        setTimeout(function () {
+          if (!root.hasAttribute('data-theme')) root.setAttribute('data-theme', 'light');
+          root.removeAttribute('data-theme-pending');
+        }, 1500);
+      })();
+    </script>
   </head>
 
   <body>

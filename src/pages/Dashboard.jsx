@@ -3,18 +3,22 @@ import { Link } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { DAYS, DAY_LABELS, formatMinutes, formatShort, todayDayKey } from '../utils/dates';
 import { dayCompletion, weekCompletion } from '../utils/completion';
+import PageHeader from '../components/PageHeader';
+import StatTile from '../components/StatTile';
+import ProgressBar from '../components/ProgressBar';
+import EmptyState from '../components/EmptyState';
 
 export default function Dashboard() {
   const { activeWeek, dailyRecords, tasksById, streaks } = useApp();
 
   if (!activeWeek) {
     return (
-      <div  className="dashboard-page">
-        <div className="page-header"><h1>Dashboard</h1></div>
-        <div className="empty-state">
+      <div className="dashboard-page">
+        <PageHeader title="Dashboard" />
+        <EmptyState>
           <p>No active week yet.</p>
           <Link to="/planner" className="btn btn-primary">Set up this week</Link>
-        </div>
+        </EmptyState>
       </div>
     );
   }
@@ -36,72 +40,58 @@ export default function Dashboard() {
 
   return (
     <div className="dashboard-page">
-      <div className="page-header">
-        <div>
-          <h1>Dashboard</h1>
-          <p>Week of {formatShort(activeWeek.startDate)}</p>
-        </div>
+      <PageHeader title="Dashboard" description={`Week of ${formatShort(activeWeek.startDate)}`}>
         {todayKey && (
           <Link to="/today" className="btn btn-primary">Open today's workload</Link>
         )}
-      </div>
+      </PageHeader>
 
-      <div className="grid-3" style={{ marginBottom: 20 }}>
-        <div className="card stat">
-          <span className="value mono">{streaks.currentStreak}</span>
-          <span className="label">Current streak (days)</span>
-        </div>
-        <div className="card stat">
-          <span className="value mono">{streaks.longestStreak}</span>
-          <span className="label">Longest streak</span>
-        </div>
-        <div className="card stat">
-          <span className="value mono">{overall.pct ?? '—'}{overall.pct !== null && '%'}</span>
-          <span className="label">Weekly completion</span>
-        </div>
-      </div>
-
-      <div className="grid-2" style={{ marginBottom: 20 }}>
-        <div className="card stat">
-          <span className="value mono">{formatMinutes(overall.completedMinutes)} / {formatMinutes(overall.plannedMinutes)}</span>
-          <span className="label">Completed / planned time</span>
-        </div>
-        <div className="card stat">
-          <span className="value mono">{overall.completedItems} / {overall.totalItems}</span>
-          <span className="label">Actionable items done ({totalTasksScheduled} tasks scheduled)</span>
-        </div>
+      <div className="bento">
+        <StatTile
+          className="span-6 stat-accent"
+          value={`${overall.pct ?? '—'}${overall.pct !== null ? '%' : ''}`}
+          label="Weekly completion"
+        >
+          <ProgressBar pct={overall.pct} label="Weekly completion" />
+        </StatTile>
+        <StatTile className="span-3" value={streaks.currentStreak} label="Current streak (days)" />
+        <StatTile className="span-3" value={streaks.longestStreak} label="Longest streak" />
+        <StatTile
+          className="span-6"
+          value={`${formatMinutes(overall.completedMinutes)} / ${formatMinutes(overall.plannedMinutes)}`}
+          label="Completed / planned time"
+        />
+        <StatTile
+          className="span-6"
+          value={`${overall.completedItems} / ${overall.totalItems}`}
+          label={`Actionable items done (${totalTasksScheduled} tasks scheduled)`}
+        />
       </div>
 
       {!schedule && (
-        <div className="empty-state" style={{ marginBottom: 20 }}>
+        <EmptyState>
           <p>This week doesn't have a generated plan yet.</p>
           <Link to="/planner" className="btn btn-primary">Generate the weekly plan</Link>
-        </div>
+        </EmptyState>
       )}
 
       {schedule && (
         <div className="card">
           <h3>Seven-day overview</h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 10 }}>
+          <ul className="day-list">
             {dayRows.map((row) => (
-              <div key={row.day} className="row-between" style={{ borderBottom: '1px solid var(--border)', paddingBottom: 8 }}>
-                <span style={{ width: 110 }}>
+              <li key={row.day} className="day-row">
+                <span className="day-name">
                   {DAY_LABELS[row.day]}
-                  {row.day === todayKey && <span className="badge badge-gold" style={{ marginLeft: 8 }}>Today</span>}
+                  {row.day === todayKey && <span className="badge badge-teal">Today</span>}
                 </span>
-                <div style={{ flex: 1, height: 6, background: 'var(--surface-2)', borderRadius: 3, margin: '0 14px', overflow: 'hidden' }}>
-                  <div style={{
-                    width: `${row.pct ?? 0}%`,
-                    height: '100%',
-                    background: row.pct === null ? 'var(--border)' : row.pct >= 90 ? 'var(--teal)' : row.pct >= 80 ? 'var(--gold)' : 'var(--coral)',
-                  }} />
-                </div>
-                <span className="mono" style={{ width: 50, textAlign: 'right', color: 'var(--text-muted)' }}>
+                <ProgressBar pct={row.pct} label={`${DAY_LABELS[row.day]} completion`} />
+                <span className="mono day-pct">
                   {row.pct === null ? '—' : `${row.pct}%`}
                 </span>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         </div>
       )}
     </div>

@@ -1,55 +1,38 @@
 import React from 'react';
 import { useApp } from '../context/AppContext';
+import PageHeader from '../components/PageHeader';
+import StatTile from '../components/StatTile';
+import EmptyState from '../components/EmptyState';
 
 export default function History() {
   const { weeklyReports, streaks } = useApp();
 
   return (
     <section className="history-page">
-      <div className="page-header">
-        <div>
-          <h1>History</h1>
-          <p>Your previous weekly performance.</p>
-        </div>
-      </div>
+      <PageHeader title="History" description="Your previous weekly performance." />
 
-      <div className="grid-3">
-        <div className="card stat">
-          <span>Current streak</span>
-          <strong>{streaks.currentStreak}</strong>
-        </div>
-
-        <div className="card stat">
-          <span>Longest streak</span>
-          <strong>{streaks.longestStreak}</strong>
-        </div>
-
-        <div className="card stat">
-          <span>Consistent days</span>
-          <strong>{streaks.totalConsistentDays}</strong>
-        </div>
+      <div className="grid-3 section-gap">
+        <StatTile value={streaks.currentStreak} label="Current streak" />
+        <StatTile value={streaks.longestStreak} label="Longest streak" />
+        <StatTile value={streaks.totalConsistentDays} label="Consistent days" />
       </div>
 
       <div className="card">
         <h2>Weekly history</h2>
 
         {weeklyReports.length === 0 ? (
-          <div className="empty-state">
+          <EmptyState>
             <h3>No history yet</h3>
             <p>
               Close your first week to create a historical report.
             </p>
-          </div>
+          </EmptyState>
         ) : (
           <div>
             {weeklyReports.map((report) => (
               <div
                 key={report.id}
-                className="row-between"
-                style={{
-                  padding: '1rem 0',
-                  borderBottom: '1px solid var(--border)',
-                }}
+                className="row-between history-row"
               >
                 <div>
                   <strong>
@@ -62,7 +45,7 @@ export default function History() {
                   </p>
                 </div>
 
-                <strong>
+                <strong className="mono history-pct">
                   {report.overall.pct === null
                     ? '—'
                     : `${report.overall.pct}%`}

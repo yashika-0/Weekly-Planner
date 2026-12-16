@@ -23,6 +23,117 @@ import { pickMessage } from '../utils/motivation';
 
 const AppContext = createContext(null);
 
+const DEFAULT_STREAKS = {
+  currentStreak: 0,
+  longestStreak: 0,
+  totalConsistentDays: 0,
+};
+
+function computeStreaksData(allWeeks, allTasks, allRecords) {
+  const weeksById = Object.fromEntries(
+    allWeeks.map((w) => [w.id, w])
+  );
+
+  const byId = Object.fromEntries(
+    allTasks.map((t) => [t.id, t])
+  );
+
+  const consistentDates = new Set();
+  const plannedDates = new Set();
+  let totalConsistent = 0;
+
+  const sortedRecords = [...allRecords].sort((a, b) =>
+    a.date.localeCompare(b.date)
+  );
+
+  for (const rec of sortedRecords) {
+    const week = weeksById[rec.weekId];
+
+    if (!week || !week.schedule) {
+      continue;
+    }
+
+    const entries = week.schedule.days[rec.day] || [];
+
+    const { totalItems, completedItems } = dayCompletion(
+      entries,
+      byId,
+      rec
+    );
+
+    if (totalItems > 0) {
+      plannedDates.add(rec.date);
+    }
+
+    if (completedItems > 0) {
+      consistentDates.add(rec.date);
+      totalConsistent += 1;
+    }
+  }
+
+  // ---------- Longest streak ----------
+
+  const sortedDates = [...consistentDates].sort();
+
+  let longest = 0;
+  let run = 0;
+  let prev = null;
+
+  for (const d of sortedDates) {
+    if (prev) {
+      const prevDate = new Date(`${prev}T00:00:00`);
+      const curDate = new Date(`${d}T00:00:00`);
+      const diff = Math.round((curDate - prevDate) / 86400000);
+      run = diff === 1 ? run + 1 : 1;
+    } else {
+      run = 1;
+    }
+
+    longest = Math.max(longest, run);
+    prev = d;
+  }
+
+  // ---------- Current streak ----------
+
+  let current = 0;
+
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const todayIso = isoDate(today);
+  const earliestDate = sortedRecords[0]?.date || null;
+
+  if (earliestDate && consistentDates.size > 0) {
+    const cursor = new Date(today);
+
+    while (isoDate(cursor) >= earliestDate) {
+      const iso = isoDate(cursor);
+
+      if (consistentDates.has(iso)) {
+        current += 1;
+      } else if (iso !== todayIso && plannedDates.has(iso)) {
+        // A past planned day with no completed actionable item breaks the streak.
+        break;
+      }
+
+      cursor.setDate(cursor.getDate() - 1);
+    }
+  }
+
+  return {
+    currentStreak: current,
+    longestStreak: longest,
+    totalConsistentDays: totalConsistent,
+  };
+}
+
+function streaksEqual(a, b) {
+  return (
+    a?.currentStreak === b?.currentStreak &&
+    a?.longestStreak === b?.longestStreak &&
+    a?.totalConsistentDays === b?.totalConsistentDays
+  );
+}
+
 export function AppProvider({ children }) {
   const [loaded, setLoaded] = useState(false);
   const [weeks, setWeeks] = useState([]);
@@ -30,11 +141,7 @@ export function AppProvider({ children }) {
   const [folders, setFolders] = useState([]);
   const [dailyRecords, setDailyRecords] = useState([]);
   const [weeklyReports, setWeeklyReports] = useState([]);
-  const [streaks, setStreaks] = useState({
-    currentStreak: 0,
-    longestStreak: 0,
-    totalConsistentDays: 0,
-  });
+  const [streaks, setStreaks] = useState(DEFAULT_STREAKS);
   const [usedMotivationIds, setUsedMotivationIds] = useState([]);
 
   const refreshAll = useCallback(async () => {
@@ -52,13 +159,14 @@ export function AppProvider({ children }) {
       db.getAll('folders'),
       db.getAll('dailyRecords'),
       db.getAll('weeklyReports'),
-      db.getMeta('streaks', {
-        currentStreak: 0,
-        longestStreak: 0,
-        totalConsistentDays: 0,
-      }),
+      db.getMeta('streaks', DEFAULT_STREAKS),
       db.getMeta('usedMotivationIds', []),
     ]);
+
+    const nextStreaks = computeStreaksData(w, t, dr);
+    if (!streaksEqual(streakMeta, nextStreaks)) {
+      await db.setMeta('streaks', nextStreaks);
+    }
 
     setWeeks(
       w.sort((a, b) =>
@@ -76,7 +184,7 @@ export function AppProvider({ children }) {
       )
     );
 
-    setStreaks(streakMeta);
+    setStreaks(nextStreaks);
     setUsedMotivationIds(usedMsgs);
     setLoaded(true);
   }, []);
@@ -124,14 +232,14 @@ export function AppProvider({ children }) {
       await db.put('weeks', week);
 
       const recs = DAYS.map((d) => ({
-      id: `${id}_${d}`,
-      weekId: id,
-      day: d,
-      date: dateForDay(week.startDate, d),
-      completedMiniTaskIds: [],
-      completedTaskIds: [],
-      completedCommitmentIds: [],
-    }));
+        id: `${id}_${d}`,
+        weekId: id,
+        day: d,
+        date: dateForDay(week.startDate, d),
+        completedMiniTaskIds: [],
+        completedTaskIds: [],
+        completedCommitmentIds: [],
+      }));
 
       await db.putMany('dailyRecords', recs);
       await refreshAll();
@@ -310,159 +418,89 @@ export function AppProvider({ children }) {
 
   const recomputeStreaks = useCallback(
     async () => {
-      const allWeeks =
-        await db.getAll('weeks');
+      const [allWeeks, allTasks, allRecords, existingMeta] = await Promise.all([
+        db.getAll('weeks'),
+        db.getAll('tasks'),
+        db.getAll('dailyRecords'),
+        db.getMeta('streaks', DEFAULT_STREAKS),
+      ]);
 
-      const allTasks =
-        await db.getAll('tasks');
+      const streakData = computeStreaksData(allWeeks, allTasks, allRecords);
 
-      const allRecords =
-        await db.getAll('dailyRecords');
-
-      const weeksById = Object.fromEntries(
-        allWeeks.map((w) => [w.id, w])
-      );
-
-      const byId = Object.fromEntries(
-        allTasks.map((t) => [t.id, t])
-      );
-
-      const consistentDates = new Set();
-      let totalConsistent = 0;
-
-      const sortedRecords = [
-        ...allRecords,
-      ].sort((a, b) =>
-        a.date.localeCompare(b.date)
-      );
-
-      for (const rec of sortedRecords) {
-        const week =
-          weeksById[rec.weekId];
-
-        if (!week || !week.schedule) {
-          continue;
-        }
-
-        const entries =
-          week.schedule.days[rec.day] || [];
-
-        const { completedItems } =
-          dayCompletion(
-            entries,
-            byId,
-            rec
-          );
-
-        if (completedItems > 0) {
-          consistentDates.add(rec.date);
-          totalConsistent += 1;
-        }
+      if (!streaksEqual(existingMeta, streakData)) {
+        await db.setMeta('streaks', streakData);
       }
-
-      // ---------- Longest streak ----------
-
-      const sortedDates = [
-        ...consistentDates,
-      ].sort();
-
-      let longest = 0;
-      let run = 0;
-      let prev = null;
-
-      for (const d of sortedDates) {
-        if (prev) {
-          const prevDate =
-            new Date(
-              `${prev}T00:00:00`
-            );
-
-          const curDate =
-            new Date(
-              `${d}T00:00:00`
-            );
-
-          const diff = Math.round(
-            (curDate - prevDate) /
-              86400000
-          );
-
-          run =
-            diff === 1
-              ? run + 1
-              : 1;
-        } else {
-          run = 1;
-        }
-
-        longest = Math.max(
-          longest,
-          run
-        );
-
-        prev = d;
-      }
-
-      // ---------- Current streak ----------
-
-      let current = 0;
-
-      const cursor = new Date();
-      cursor.setHours(
-        0,
-        0,
-        0,
-        0
-      );
-
-      for (;;) {
-        const iso = isoDate(cursor);
-
-        if (consistentDates.has(iso)) {
-          current += 1;
-
-          cursor.setTime(
-            cursor.getTime() -
-              86400000
-          );
-
-          continue;
-        }
-
-        const hasRecordForDate =
-          sortedRecords.some(
-            (r) => r.date === iso
-          );
-
-        if (!hasRecordForDate) {
-          cursor.setTime(
-            cursor.getTime() -
-              86400000
-          );
-
-          continue;
-        }
-
-        // A planned day with no completed
-        // actionable item breaks the streak.
-        break;
-      }
-
-      const streakData = {
-        currentStreak: current,
-        longestStreak: longest,
-        totalConsistentDays:
-          totalConsistent,
-      };
-
-      await db.setMeta(
-        'streaks',
-        streakData
-      );
 
       setStreaks(streakData);
     },
     []
+  );
+
+  const reopenTask = useCallback(
+    async (taskId) => {
+      const task = await db.getOne('tasks', taskId);
+
+      if (!task) {
+        throw new Error(`Task ${taskId} was not found.`);
+      }
+
+      await db.put('tasks', {
+        ...task,
+        status: 'active',
+      });
+
+      const miniTaskIds = new Set(
+        (task.miniTasks || []).map((mt) => mt.id)
+      );
+
+      const allWeeks = await db.getAll('weeks');
+
+      const closedWeekIds = new Set(
+        allWeeks
+          .filter((week) => week.status === 'closed')
+          .map((week) => week.id)
+      );
+
+      const allRecords = await db.getAll('dailyRecords');
+
+      const targetRecords = allRecords.filter(
+        (record) => !closedWeekIds.has(record.weekId)
+      );
+
+      const updatedRecords = [];
+
+      for (const rec of targetRecords) {
+        const currentTaskIds = rec.completedTaskIds || [];
+        const currentMiniIds = rec.completedMiniTaskIds || [];
+
+        const hasTask = currentTaskIds.includes(taskId);
+        const hasMini =
+          miniTaskIds.size > 0 &&
+          currentMiniIds.some((id) => miniTaskIds.has(id));
+
+        if (!hasTask && !hasMini) {
+          continue;
+        }
+
+        updatedRecords.push({
+          ...rec,
+          completedTaskIds: hasTask
+            ? currentTaskIds.filter((id) => id !== taskId)
+            : currentTaskIds,
+          completedMiniTaskIds: hasMini
+            ? currentMiniIds.filter((id) => !miniTaskIds.has(id))
+            : currentMiniIds,
+        });
+      }
+
+      if (updatedRecords.length > 0) {
+        await db.putMany('dailyRecords', updatedRecords);
+      }
+
+      await recomputeStreaks();
+      await refreshAll();
+    },
+    [recomputeStreaks, refreshAll]
   );
 
   const toggleMiniTask = useCallback(
@@ -514,13 +552,13 @@ export function AppProvider({ children }) {
       const completedMiniTaskIds =
         has
           ? currentIds.filter(
-              (id) =>
-                id !== miniTaskId
-            )
+            (id) =>
+              id !== miniTaskId
+          )
           : [
-              ...currentIds,
-              miniTaskId,
-            ];
+            ...currentIds,
+            miniTaskId,
+          ];
 
       await db.put(
         'dailyRecords',
@@ -631,15 +669,15 @@ export function AppProvider({ children }) {
       const completedTaskIds =
         has
           ? currentIds.filter(
-              (id) =>
-                id !== taskId
-            )
+            (id) =>
+              id !== taskId
+          )
           : [
-              ...currentIds,
-              taskId,
-            ];
+            ...currentIds,
+            taskId,
+          ];
 
-            await db.put(
+      await db.put(
         'dailyRecords',
         {
           ...rec,
@@ -707,48 +745,48 @@ export function AppProvider({ children }) {
   );
 
   const toggleCommitmentDone = useCallback(
-  async (weekId, day, commitmentId) => {
-    const recId = `${weekId}_${day}`;
+    async (weekId, day, commitmentId) => {
+      const recId = `${weekId}_${day}`;
 
-    const rec = await db.getOne(
-      'dailyRecords',
-      recId
-    );
-
-    if (!rec) {
-      throw new Error(
-        `Daily record ${recId} was not found.`
+      const rec = await db.getOne(
+        'dailyRecords',
+        recId
       );
-    }
 
-    const currentIds =
-      rec.completedCommitmentIds || [];
+      if (!rec) {
+        throw new Error(
+          `Daily record ${recId} was not found.`
+        );
+      }
 
-    const has = currentIds.includes(
-      commitmentId
-    );
+      const currentIds =
+        rec.completedCommitmentIds || [];
 
-    const completedCommitmentIds = has
-      ? currentIds.filter(
+      const has = currentIds.includes(
+        commitmentId
+      );
+
+      const completedCommitmentIds = has
+        ? currentIds.filter(
           (id) => id !== commitmentId
         )
-      : [
+        : [
           ...currentIds,
           commitmentId,
         ];
 
-    await db.put(
-      'dailyRecords',
-      {
-        ...rec,
-        completedCommitmentIds,
-      }
-    );
+      await db.put(
+        'dailyRecords',
+        {
+          ...rec,
+          completedCommitmentIds,
+        }
+      );
 
-    await refreshAll();
-  },
-  [refreshAll]
-);
+      await refreshAll();
+    },
+    [refreshAll]
+  );
   // ---------- Motivation ----------
 
   const getMotivation = useCallback(
@@ -844,7 +882,7 @@ export function AppProvider({ children }) {
         const incompleteTaskIds =
           [];
 
-                scheduledTaskIds.forEach(
+        scheduledTaskIds.forEach(
           (taskId) => {
             const task =
               tasksById[taskId];
@@ -1032,8 +1070,9 @@ export function AppProvider({ children }) {
     toggleMiniTask,
     toggleTaskDone,
     toggleCommitmentDone,
+    reopenTask,
     recomputeStreaks,
-    
+
     getMotivation,
 
     buildWeeklyReportData,

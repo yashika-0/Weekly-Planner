@@ -13,6 +13,11 @@ import {
   dayCompletion,
 } from '../utils/completion';
 
+import PageHeader from '../components/PageHeader';
+import EmptyState from '../components/EmptyState';
+import StatTile from '../components/StatTile';
+import ProgressBar from '../components/ProgressBar';
+
 export default function Today() {
   const {
     activeWeek,
@@ -35,16 +40,14 @@ export default function Today() {
 
   if (!activeWeek || !activeWeek.schedule) {
     return (
-      <div className="today-page">
-        <div className="page-header">
-          <h1>Today</h1>
-        </div>
+            <div className="today-page">
+        <PageHeader title="Today" />
 
-        <div className="empty-state">
+        <EmptyState>
           <p>
             Generate this week's plan first to see today's workload.
           </p>
-        </div>
+        </EmptyState>
       </div>
     );
   }
@@ -101,14 +104,10 @@ export default function Today() {
 
   return (
     <div className="today-page">
-      <div className="page-header">
-        <div>
-          <h1>Today</h1>
-          <p>What do I need to do?</p>
-        </div>
-
+            <PageHeader title="Today" description="What do I need to do?">
         <select
           value={day}
+          aria-label="Day"
           onChange={(e) => {
             setDay(e.target.value);
             setMessage(null);
@@ -120,22 +119,14 @@ export default function Today() {
             </option>
           ))}
         </select>
-      </div>
+      </PageHeader>
 
       {/* Fixed commitments + total workload */}
-      <div
-        className="card"
-        style={{ marginBottom: 20 }}
-      >
+            <div className="card section-gap">
         <div className="row-between">
           <h3>Today's workload</h3>
 
-          <span
-            className="mono"
-            style={{
-              color: 'var(--text-muted)',
-            }}
-          >
+                    <span className="mono muted">
             {formatMinutes(
               totalWorkloadMinutes
             )}
@@ -143,16 +134,8 @@ export default function Today() {
         </div>
 
         {commitments.length > 0 && (
-          <div style={{ marginTop: 10 }}>
-            <div
-              style={{
-                fontSize: '0.75rem',
-                color: 'var(--text-muted)',
-                marginBottom: 6,
-                textTransform: 'uppercase',
-                letterSpacing: '0.04em',
-              }}
-            >
+                    <div className="commit-box">
+            <div className="eyebrow">
               Fixed commitments
             </div>
 
@@ -168,22 +151,11 @@ export default function Today() {
                 ) || false;
 
               return (
-                <label
+                                <label
                   key={commitment.id}
-                  className="row-between"
-                  style={{
-                    padding: '7px 0',
-                    borderBottom:
-                      '1px solid var(--border)',
-                    cursor: 'pointer',
-                  }}
+                  className="row-between commit-check"
                 >
-                  <span
-                    className="row"
-                    style={{
-                      gap: 8,
-                    }}
-                  >
+                  <span className="row">
                     <input
                       type="checkbox"
                       checked={checked}
@@ -196,26 +168,12 @@ export default function Today() {
                       }
                     />
 
-                    <span
-                      style={{
-                        textDecoration: checked
-                          ? 'line-through'
-                          : 'none',
-                        color: checked
-                          ? 'var(--text-muted)'
-                          : 'var(--text)',
-                      }}
-                    >
+                                        <span className={checked ? 'is-checked' : undefined}>
                       {commitment.name}
                     </span>
                   </span>
 
-                  <span
-                    className="mono"
-                    style={{
-                      color: 'var(--text-muted)',
-                    }}
-                  >
+                                    <span className="mono muted">
                     {formatMinutes(minutes)}
                   </span>
                 </label>
@@ -226,59 +184,35 @@ export default function Today() {
       </div>
 
       {/* Task completion stats */}
-      <div
-        className="grid-3"
-        style={{ marginBottom: 20 }}
-      >
-        <div className="card stat">
-          <span className="value mono">
-            {comp.completedItems} /{' '}
-            {comp.totalItems}
-          </span>
+            <div className="grid-3 section-gap">
+        <StatTile
+          value={`${comp.completedItems} / ${comp.totalItems}`}
+          label="Actionable items"
+        />
 
-          <span className="label">
-            Actionable items
-          </span>
-        </div>
+        <StatTile
+          className="stat-accent"
+          value={comp.pct === null ? '—' : `${comp.pct}%`}
+          label="Completion"
+        >
+          <ProgressBar pct={comp.pct} label="Completion" />
+        </StatTile>
 
-        <div className="card stat">
-          <span className="value mono">
-            {comp.pct === null
-              ? '—'
-              : `${comp.pct}%`}
-          </span>
-
-          <span className="label">
-            Completion
-          </span>
-        </div>
-
-        <div className="card stat">
-          <span className="value mono">
-            {formatMinutes(
-              comp.completedMinutes
-            )}{' '}
-            /{' '}
-            {formatMinutes(
-              comp.plannedMinutes
-            )}
-          </span>
-
-          <span className="label">
-            Time completed / planned
-          </span>
-        </div>
+        <StatTile
+          value={`${formatMinutes(comp.completedMinutes)} / ${formatMinutes(comp.plannedMinutes)}`}
+          label="Time completed / planned"
+        />
       </div>
 
       {/* Scheduled tasks */}
       {entries.length === 0 && (
-        <div className="empty-state">
+                <EmptyState>
           <p>
             {commitments.length > 0
               ? `No study tasks scheduled for ${DAY_LABELS[day]}.`
-              : `Nothing scheduled for ${DAY_LABELS[day]}.`}
+                            : `Nothing scheduled for ${DAY_LABELS[day]}.`}
           </p>
-        </div>
+        </EmptyState>
       )}
 
       {entries.map((entry, i) => {
@@ -300,35 +234,22 @@ export default function Today() {
             : task.miniTasks;
 
                       return (
-          <div
-            className="card"
+                    <div
+            className="card entry-card"
             key={i}
-            style={{ marginBottom: 14 }}
           >
             <div className="row-between">
-              <h3
-                style={{
-                  marginBottom: 8,
-                }}
-              >
+              <h3>
                 {task.name}
                 {entry.autoSplit && (
-                  <span
-                    className="badge"
-                    style={{ marginLeft: 8 }}
-                  >
+                                    <span className="badge badge-inline">
                     Session {entry.autoSplit.part} of{' '}
                     {entry.autoSplit.total}
                   </span>
                 )}
               </h3>
 
-              <span
-                className="mono"
-                style={{
-                  color: 'var(--text-muted)',
-                }}
-              >
+                            <span className="mono muted">
                 {formatMinutes(
                   entry.minutes
                 )}
@@ -336,12 +257,7 @@ export default function Today() {
             </div>
 
             {entry.autoSplit && (
-              <p
-                style={{
-                  color: 'var(--text-muted)',
-                  marginTop: 4,
-                }}
-              >
+                            <p>
                 This task didn't fit in one sitting, so it's
                 split across {entry.autoSplit.total} days.
                 Mark each session complete as you finish it.
@@ -359,13 +275,9 @@ export default function Today() {
                       ) || false;
 
                     return (
-                      <label
+                                            <label
                         key={mt.id}
-                        className="row"
-                        style={{
-                          padding: '5px 0',
-                          cursor: 'pointer',
-                        }}
+                        className="check"
                       >
                         <input
                           type="checkbox"
@@ -380,17 +292,7 @@ export default function Today() {
                           }
                         />
 
-                        <span
-                          style={{
-                            textDecoration:
-                              checked
-                                ? 'line-through'
-                                : 'none',
-                            color: checked
-                              ? 'var(--text-muted)'
-                              : 'var(--text)',
-                          }}
-                        >
+                                                <span className={checked ? 'is-checked' : undefined}>
                           {mt.name}
                         </span>
                       </label>
@@ -399,12 +301,7 @@ export default function Today() {
                 )}
               </div>
               ) : (
-              <label
-                className="row"
-                style={{
-                  cursor: 'pointer',
-                }}
-              >
+                            <label className="check">
                 <input
                   type="checkbox"
                   checked={
@@ -441,30 +338,7 @@ export default function Today() {
           </button>
 
           {message && (
-            <p
-              style={{
-                marginTop: 14,
-                fontStyle: 'italic',
-                color:
-                message.tier === 'high'
-                  ? '#6fbf73'
-                  : message.tier === 'good'
-                  ? '#8fbd63'
-                  : message.tier === 'sarcastic'
-                  ? '#b5b85a'
-                  : message.tier === 'sarcastic_low'
-                  ? '#d0b84f'
-                  : message.tier === 'harsh'
-                  ? '#d6a04d'
-                  : message.tier === 'very_toxic'
-                  ? '#d8874c'
-                  : message.tier === 'brutal'
-                  ? '#d66f55'
-                  : message.tier === 'brutal_sarcasm'
-                  ? '#d45d5d'
-                  : '#d34f4f',
-              }}
-            >
+            <p className={`feedback-text tier-${message.tier}`}>
               "{message.text}"
             </p>
           )}

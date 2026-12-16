@@ -1,0 +1,394 @@
+/* =========================================================
+   PAGE-SPECIFIC LAYOUT (replaces former inline styles)
+   ========================================================= */
+
+.main:focus {
+  outline: none;
+}
+
+.section-gap {
+  margin-bottom: var(--s4);
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.eyebrow {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* ---------- Dashboard ---------- */
+
+.day-list {
+  list-style: none;
+  margin: var(--s3) 0 0;
+  padding: 0;
+}
+
+.day-row {
+  display: grid;
+  grid-template-columns: 150px minmax(0, 1fr) 52px;
+  align-items: center;
+  gap: var(--s4);
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.day-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.day-name {
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-weight: 500;
+}
+
+.day-pct {
+  text-align: right;
+  color: var(--text-muted);
+}
+
+/* ---------- History ---------- */
+
+.history-row {
+  padding: var(--s4) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.history-row:last-child {
+  border-bottom: 0;
+}
+
+.history-row p {
+  margin: 0;
+}
+
+.history-pct {
+  font-size: 20px;
+  color: var(--accent-strong);
+}
+
+/* ---------- Settings ---------- */
+
+.settings-stack {
+  max-width: 720px;
+}
+
+/* ---------- Shared small pieces ---------- */
+
+.field-hint {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.grow {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.hours-input {
+  width: 84px;
+}
+
+.check-sm {
+  min-height: 24px;
+}
+
+.check-label {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-muted);
+}
+
+.list-row {
+  padding: var(--s3) 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.is-checked {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+.badge-inline {
+  margin-left: var(--s2);
+  vertical-align: middle;
+}
+
+/* Day inputs (capacity, create-week): auto-fit grid of labelled cells */
+.day-options {
+  gap: var(--s2) var(--s5);
+}
+
+.day-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: var(--s3) var(--s4);
+  margin-top: var(--s2);
+}
+
+.day-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s1);
+  min-width: 0;
+}
+
+.day-cell-label {
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.day-cell .hours-input {
+  width: 100%;
+}
+
+.day-cell > .mono {
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* ---------- Weekly Planner ---------- */
+
+.planner-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s4);
+  align-items: start;
+}
+
+.planner-side,
+.planner-main {
+  min-width: 0;
+}
+
+.commitment-list {
+  margin-bottom: var(--s3);
+}
+
+.commitment-list .list-row:last-child {
+  border-bottom: 0;
+}
+
+.commitment-form {
+  gap: var(--s2);
+}
+
+.commitment-form select {
+  flex: none;
+}
+
+.day-plan {
+  margin-bottom: var(--s4);
+}
+
+.workload {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.commit-box {
+  margin: var(--s3) 0 var(--s2);
+  padding: var(--s3) var(--s4);
+  border-radius: var(--s3);
+  background: var(--blue-soft);
+}
+
+.commit-box .eyebrow {
+  color: var(--blue-strong);
+  margin-bottom: var(--s1);
+}
+
+.commit-line {
+  padding: 4px 0;
+}
+
+.entry-list {
+  margin-top: var(--s2);
+}
+
+.entry {
+  padding: var(--s3) 0;
+}
+
+.entry + .entry {
+  border-top: 1px solid var(--border);
+}
+
+.entry:last-child {
+  padding-bottom: 0;
+}
+
+.entry-note {
+  padding-left: var(--s5);
+  margin-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--text-muted);
+}
+
+.unsched-line {
+  margin: var(--s1) 0;
+  color: var(--text);
+}
+
+/* ---------- Tasks ---------- */
+
+.folder-section {
+  margin-bottom: var(--s8);
+}
+
+.folder-title {
+  margin-bottom: var(--s3);
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.task-card {
+  margin-bottom: var(--s3);
+  border-left: 3px solid var(--border-strong);
+}
+
+.task-card.is-done {
+  border-left-color: var(--accent-strong);
+}
+
+.task-card.is-done h3 {
+  color: var(--text-muted);
+}
+
+.task-head {
+  align-items: flex-start;
+}
+
+.task-head h3 {
+  margin-bottom: var(--s2);
+}
+
+.task-meta {
+  gap: var(--s2);
+}
+
+.task-note {
+  margin: var(--s3) 0 0;
+}
+
+.task-actions {
+  margin-top: var(--s4);
+  gap: var(--s2);
+}
+
+.task-edit {
+  margin-top: var(--s4);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--border);
+}
+
+.task-edit > .card {
+  box-shadow: none;
+  background: var(--surface-muted);
+}
+
+/* ---------- Today ---------- */
+
+.entry-card {
+  margin-bottom: var(--s4);
+}
+
+.entry-card h3 {
+  margin-bottom: var(--s2);
+}
+
+.commit-check {
+  padding: var(--s2) 0;
+  cursor: pointer;
+}
+
+.feedback-text {
+  margin: var(--s4) 0 0;
+  font-style: italic;
+  font-size: 16px;
+  line-height: 24px;
+  color: var(--tier-9);
+}
+
+.tier-high { color: var(--tier-1); }
+.tier-good { color: var(--tier-2); }
+.tier-sarcastic { color: var(--tier-3); }
+.tier-sarcastic_low { color: var(--tier-4); }
+.tier-harsh { color: var(--tier-5); }
+.tier-very_toxic { color: var(--tier-6); }
+.tier-brutal { color: var(--tier-7); }
+.tier-brutal_sarcasm { color: var(--tier-8); }
+
+/* ---------- Weekly Report ---------- */
+
+.day-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+  padding: var(--s4);
+  border: 1px solid var(--border);
+  border-radius: var(--s3);
+  background: var(--surface-muted);
+}
+
+.day-card p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.day-card-pct {
+  font-weight: 600;
+  color: var(--accent-strong);
+}
+
+.close-card {
+  border-top: 3px solid var(--accent-strong);
+}
+
+/* ---------- Responsive ---------- */
+
+@media (max-width: 819px) {
+  .day-row {
+    grid-template-columns: minmax(0, 1fr) 44px;
+    row-gap: var(--s2);
+  }
+
+  .day-row .day-name {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (min-width: 1200px) {
+  .planner-layout {
+    grid-template-columns: minmax(0, 1fr) 380px;
+  }
+
+  .planner-side {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .planner-main {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
