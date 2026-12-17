@@ -86,7 +86,32 @@ function orderTasks(tasks) {
   };
 }
 
-export function generateSchedule(week, tasks) {
+// Orders tasks by deadline (earliest first, no deadline last). The sort is
+// stable, so tasks with equal deadlines keep the order they were entered in.
+function byDeadline(tasks) {
+  const key = (t) => t.deadline || '9999-12-31';
+
+  return [...tasks].sort((a, b) =>
+    key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0
+  );
+}
+
+// One complete scheduling pass using a single placement policy.
+//
+//   opts.wholeFirst  true  -> a task goes whole on the first later day it
+//                             fits on, before splitting is tried (original
+//                             behaviour).
+//                    false -> a task goes whole only if it fits on the first
+//                             usable day; otherwise it is split, so capacity
+//                             is filled from the earliest eligible day.
+//   opts.deadlineOrder  process tasks earliest-deadline-first.
+//
+// Dependency rules (all policies):
+//   - a dependent is scheduled only when its prerequisite is FULLY scheduled;
+//   - its earliest day is the day the prerequisite FINISHES (same day is
+//     allowed, no gap is enforced). Entries within a day are kept in
+//     prerequisite-first order.
+function schedulePass(week, tasks, opts) {
   const capacities = {};
   const remaining = {};
 
@@ -113,7 +138,7 @@ export function generateSchedule(week, tasks) {
   const {
     ordered,
     cyclic,
-  } = orderTasks(tasks);
+  } = orderTasks(opts.deadlineOrder ? byDeadline(tasks) : tasks);
 
   const days = {};
   for (const day of DAYS) {
@@ -121,6 +146,10 @@ export function generateSchedule(week, tasks) {
   }
 
   const taskDay = new Map();
+  // Day index of the LAST entry of a task, and whether every minute of it
+  // was scheduled. Dependents are gated on these, not on the first chunk.
+  const taskEnd = new Map();
+  const taskComplete = new Map();
   const unscheduled = [];
 
   const weekStart = week.startDate;
@@ -145,9 +174,24 @@ export function generateSchedule(week, tasks) {
 
   function dependencyDay(task) {
     if (!task.dependsOn) return -1;
-    return taskDay.has(task.dependsOn)
-      ? taskDay.get(task.dependsOn)
+    return taskEnd.has(task.dependsOn)
+      ? taskEnd.get(task.dependsOn)
       : -1;
+  }
+
+  // Tasks caught in a dependency cycle never reach `ordered`, so report
+  // them here (otherwise they would silently disappear from the plan).
+  for (const task of tasks) {
+    if (cyclic.has(task.id)) {
+      unscheduled.push({
+        taskId: task.id,
+        reason: 'circular-dependency',
+        remainingMinutes: Math.max(
+          0,
+          Number(task.estimatedMinutes) || 0
+        ),
+      });
+    }
   }
 
   for (const task of ordered) {
@@ -155,6 +199,10 @@ export function generateSchedule(week, tasks) {
       unscheduled.push({
         taskId: task.id,
         reason: 'circular-dependency',
+        remainingMinutes: Math.max(
+          0,
+          Number(task.estimatedMinutes) || 0
+        ),
       });
       continue;
     }
@@ -162,11 +210,15 @@ export function generateSchedule(week, tasks) {
     if (
       task.dependsOn &&
       tasks.some((t) => t.id === task.dependsOn) &&
-      !taskDay.has(task.dependsOn)
+      !taskComplete.get(task.dependsOn)
     ) {
       unscheduled.push({
         taskId: task.id,
         reason: 'prerequisite-unscheduled',
+        remainingMinutes: Math.max(
+          0,
+          Number(task.estimatedMinutes) || 0
+        ),
       });
       continue;
     }
@@ -190,10 +242,27 @@ export function generateSchedule(week, tasks) {
 
     let scheduled = false;
 
-    // First try to place the entire task on one day.
+    // First try to place the entire task on one day. With the
+    // "fill earliest" policy only the first usable day is considered,
+    // so the task is split rather than pushed later in the week.
+    let wholeEnd = latestDay;
+
+    if (!opts.wholeFirst) {
+      let firstUsable = earliestDay;
+
+      while (
+        firstUsable < latestDay &&
+        remaining[DAYS[firstUsable]] < AUTO_SPLIT_MIN_MINUTES
+      ) {
+        firstUsable++;
+      }
+
+      wholeEnd = Math.min(firstUsable, latestDay);
+    }
+
     for (
       let i = earliestDay;
-      i <= latestDay;
+      i <= wholeEnd;
       i++
     ) {
       const day = DAYS[i];
@@ -210,6 +279,8 @@ export function generateSchedule(week, tasks) {
 
         remaining[day] -= totalMinutes;
         taskDay.set(task.id, i);
+        taskEnd.set(task.id, i);
+        taskComplete.set(task.id, true);
 
         scheduled = true;
         break;
@@ -222,7 +293,8 @@ export function generateSchedule(week, tasks) {
     // at mini-task boundaries.
         if (miniTasks.length > 1) {
       let firstScheduledDay = null;
-      let anyUnfilled = false;
+      let lastScheduledDay = null;
+      let unfilledMinutes = 0;
 
       for (const miniTask of miniTasks) {
         const minutes = Math.max(
@@ -254,6 +326,8 @@ export function generateSchedule(week, tasks) {
             if (firstScheduledDay === null) {
               firstScheduledDay = i;
             }
+
+            lastScheduledDay = Math.max(lastScheduledDay ?? 0, i);
 
             placedWhole = true;
             break;
@@ -294,21 +368,33 @@ export function generateSchedule(week, tasks) {
           if (firstScheduledDay === null) {
             firstScheduledDay = i;
           }
+
+          lastScheduledDay = Math.max(lastScheduledDay ?? 0, i);
         }
 
         if (miniRemaining > 0) {
-          anyUnfilled = true;
+          unfilledMinutes += miniRemaining;
         }
       }
 
       if (firstScheduledDay !== null) {
         taskDay.set(task.id, firstScheduledDay);
+        taskEnd.set(task.id, lastScheduledDay);
       }
 
-      if (anyUnfilled) {
+      taskComplete.set(
+        task.id,
+        firstScheduledDay !== null && unfilledMinutes === 0
+      );
+
+      if (unfilledMinutes > 0) {
         unscheduled.push({
           taskId: task.id,
-          reason: 'insufficient-capacity-partial',
+          reason:
+            firstScheduledDay !== null
+              ? 'insufficient-capacity-partial'
+              : 'insufficient-capacity',
+          remainingMinutes: unfilledMinutes,
         });
       }
 
@@ -373,11 +459,17 @@ export function generateSchedule(week, tasks) {
         });
 
         taskDay.set(task.id, chunks[0].dayIndex);
+        taskEnd.set(
+          task.id,
+          chunks[chunks.length - 1].dayIndex
+        );
+        taskComplete.set(task.id, remainingTaskMinutes === 0);
 
         if (remainingTaskMinutes > 0) {
           unscheduled.push({
             taskId: task.id,
             reason: 'insufficient-capacity-partial',
+            remainingMinutes: remainingTaskMinutes,
           });
         }
 
@@ -388,6 +480,7 @@ export function generateSchedule(week, tasks) {
     unscheduled.push({
       taskId: task.id,
       reason: 'insufficient-capacity',
+      remainingMinutes: totalMinutes,
     });
   }
 
@@ -441,6 +534,11 @@ export function generateSchedule(week, tasks) {
     requiredMinutes - availableMinutes
   );
 
+  const unscheduledMinutes = unscheduled.reduce(
+    (sum, u) => sum + (u.remainingMinutes || 0),
+    0
+  );
+
   return {
     days,
 
@@ -450,6 +548,9 @@ export function generateSchedule(week, tasks) {
       availableMinutes,
       requiredMinutes,
       scheduledMinutes,
+
+      // Time that could not be placed (sum of the unscheduled list).
+      unscheduledMinutes,
 
       // WeeklyPlanner.jsx expects this exact property.
       overCapacityMinutes,
@@ -461,4 +562,32 @@ export function generateSchedule(week, tasks) {
 
     unscheduled,
   };
+}
+// Public entry point. Runs the placement policies below and keeps the
+// schedule that places the most work. Ties go to the earlier policy, so a
+// week that already fits completely is scheduled exactly as before.
+export function generateSchedule(week, tasks) {
+  const policies = [
+    { wholeFirst: true, deadlineOrder: false },
+    { wholeFirst: false, deadlineOrder: false },
+    { wholeFirst: true, deadlineOrder: true },
+    { wholeFirst: false, deadlineOrder: true },
+  ];
+
+  let best = null;
+
+  for (const policy of policies) {
+    const result = schedulePass(week, tasks, policy);
+
+    if (
+      !best ||
+      result.stats.scheduledMinutes > best.stats.scheduledMinutes
+    ) {
+      best = result;
+    }
+
+    if (best.unscheduled.length === 0) break;
+  }
+
+  return best;
 }

@@ -246,7 +246,7 @@ function ScheduleView({ week, tasksById }) {
               'insufficient-capacity-partial':
                 'only partially fit — remainder left unscheduled',
               'prerequisite-unscheduled':
-                "its prerequisite couldn't be scheduled either",
+                "its prerequisite isn't fully scheduled",
               'circular-dependency':
                 'part of a circular dependency',
             }[u.reason] || u.reason;
@@ -257,6 +257,8 @@ function ScheduleView({ week, tasksById }) {
                 className="unsched-line"
               >
                 · <strong>{task.name}</strong> — {reason}
+                {u.remainingMinutes > 0 &&
+                  ` (${formatMinutes(u.remainingMinutes)} unscheduled)`}
               </p>
             );
           })}
@@ -374,6 +376,14 @@ function ScheduleView({ week, tasksById }) {
                               )
                               .map((mt) => mt.name)
                               .join(', ')}
+                          </div>
+                        )}
+
+                      {task.dependsOn &&
+                        tasksById[task.dependsOn] &&
+                        tasksById[task.dependsOn].status !== 'done' && (
+                          <div className="entry-note">
+                            After “{tasksById[task.dependsOn].name}”
                           </div>
                         )}
 

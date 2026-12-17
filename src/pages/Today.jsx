@@ -87,6 +87,17 @@ export default function Today() {
     commitmentMinutes +
     plannedTaskMinutes;
 
+  // Dependency sequence for today: prerequisites are listed first.
+  const prerequisiteOf = (task) => {
+    const pre = task.dependsOn ? tasksById[task.dependsOn] : null;
+    return pre && pre.status !== 'done' ? pre : null;
+  };
+
+  const hasDependencies = entries.some((entry) => {
+    const t = tasksById[entry.taskId];
+    return t && prerequisiteOf(t);
+  });
+
   const comp = dayCompletion(
     entries,
     tasksById,
@@ -181,6 +192,13 @@ export default function Today() {
             })}
           </div>
         )}
+
+        {hasDependencies && (
+          <p className="muted">
+            Tasks are listed in dependency order: finish a
+            task's prerequisite before starting it.
+          </p>
+        )}
       </div>
 
       {/* Task completion stats */}
@@ -240,6 +258,11 @@ export default function Today() {
           >
             <div className="row-between">
               <h3>
+                {hasDependencies && (
+                  <span className="badge badge-inline">
+                    Step {i + 1}
+                  </span>
+                )}{' '}
                 {task.name}
                 {entry.autoSplit && (
                                     <span className="badge badge-inline">
@@ -255,6 +278,16 @@ export default function Today() {
                 )}
               </span>
             </div>
+
+            {prerequisiteOf(task) && (
+              <p className="muted">
+                {entries.some(
+                  (e) => e.taskId === task.dependsOn
+                )
+                  ? `Do this after “${prerequisiteOf(task).name}” (listed above).`
+                  : `Requires “${prerequisiteOf(task).name}” to be finished first.`}
+              </p>
+            )}
 
             {entry.autoSplit && (
                             <p>
