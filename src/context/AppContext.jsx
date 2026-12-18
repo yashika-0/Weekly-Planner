@@ -4,6 +4,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
 
@@ -20,6 +21,7 @@ import {
   weekCompletion,
 } from '../utils/completion';
 import { pickMessage } from '../utils/motivation';
+import { planRollover } from '../utils/weekRollover';
 
 const AppContext = createContext(null);
 
@@ -195,7 +197,8 @@ export function AppProvider({ children }) {
 
   const activeWeek = useMemo(
     () =>
-      weeks.find((w) => w.status === 'active') || null,
+      // Newest active week (weeks are sorted oldest-first).
+      [...weeks].reverse().find((w) => w.status === 'active') || null,
     [weeks]
   );
 
@@ -1044,6 +1047,84 @@ export function AppProvider({ children }) {
       refreshAll,
     ]
   );
+
+  // ---------- Week rollover ----------
+  //
+  // A week stays 'active' until it is closed, so an old week used to
+  // stay selected forever. When the active week started before the
+  // current Monday, close it the same way the Weekly Report does (the
+  // report is kept), then move to the current week: reuse its record if
+  // one exists, otherwise create one. Unfinished tasks of the old week
+  // are carried into it; nothing is deleted.
+  const rolloverRef = useRef(null);
+  const rolloverRunning = useRef(false);
+
+  rolloverRef.current = async () => {
+    if (rolloverRunning.current) return;
+    rolloverRunning.current = true;
+
+    try {
+      const [w, t] = await Promise.all([
+        db.getAll('weeks'),
+        db.getAll('tasks'),
+      ]);
+
+      const plan = planRollover(w, t, new Date());
+      if (!plan) return;
+
+      for (const staleId of plan.staleWeekIds) {
+        await closeWeek(staleId, plan.carryByWeek[staleId]);
+      }
+
+      // Re-read right before creating so a second tab or run can
+      // never produce two records for the same week.
+      const fresh = await db.getAll('weeks');
+      let target = fresh.find(
+        (x) =>
+          x.startDate === plan.startDate && x.status === 'active'
+      );
+
+      if (!target && !fresh.some((x) => x.startDate === plan.startDate)) {
+        target = await createWeek({
+          startDate: plan.startDate,
+          capacities: { ...plan.template.capacities },
+          fixedCommitments: [],
+        });
+      }
+
+      if (target) {
+        for (const ids of Object.values(plan.carryByWeek)) {
+          for (const id of ids) {
+            const task = await db.getOne('tasks', id);
+            // dependsOn / miniTasks / carriedFrom stay as they are.
+            if (task && task.status !== 'done') {
+              await db.put('tasks', { ...task, weekId: target.id });
+            }
+          }
+        }
+      }
+
+      await refreshAll();
+    } catch (err) {
+      console.error('Week rollover failed', err);
+    } finally {
+      rolloverRunning.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (!loaded) return undefined;
+
+    const run = () => rolloverRef.current && rolloverRef.current();
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') run();
+    };
+
+    run();
+    document.addEventListener('visibilitychange', onVisible);
+    return () =>
+      document.removeEventListener('visibilitychange', onVisible);
+  }, [loaded]);
 
   const value = {
     loaded,
