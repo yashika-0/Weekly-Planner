@@ -392,3 +392,54 @@
     grid-row: 1;
   }
 }
+
+/* ---------- Help & Guide ---------- */
+
+.help-stack {
+  max-width: 760px;
+}
+
+.help-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+  margin-bottom: var(--s5);
+  max-width: 760px;
+}
+
+.help-toc button {
+  font: inherit;
+  cursor: pointer;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 14px;
+}
+
+.help-toc button:hover {
+  border-color: var(--border-strong);
+}
+
+.help-page .card {
+  scroll-margin-top: var(--s5);
+}
+
+.help-page .card:focus {
+  outline: none;
+}
+
+.help-page h3 {
+  margin: var(--s5) 0 var(--s2);
+  font-size: 16px;
+}
+
+.help-list,
+.help-steps {
+  margin: var(--s2) 0 0;
+  padding-left: 1.25em;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}

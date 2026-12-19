@@ -12,6 +12,7 @@ import Today from './pages/Today';
 import WeeklyReport from './pages/WeeklyReport';
 import History from './pages/History';
 import Settings from './pages/Settings';
+import Help from './pages/Help';
 
 function Shell() {
   const { loaded } = useApp();
@@ -107,6 +108,7 @@ function Shell() {
           <Route path="/report" element={<WeeklyReport />} />
           <Route path="/history" element={<History />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/help" element={<Help />} />
         </Routes>
       </main>
     </div>

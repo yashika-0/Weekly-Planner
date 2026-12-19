@@ -11,6 +11,7 @@ const LINKS = [
   { to: '/report', label: 'Weekly Report', icon: 'report' },
   { to: '/history', label: 'History', icon: 'history' },
   { to: '/settings', label: 'Settings', icon: 'settings' },
+  { to: '/help', label: 'Help & Guide', icon: 'help' },
 ];
 
 const FOCUSABLE = 'a[href], button:not([disabled])';
