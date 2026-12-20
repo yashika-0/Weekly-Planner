@@ -44,6 +44,9 @@ function ThemeChoice() {
   );
 }
 
+import { isRemote } from '../api/client';
+import RemoteSettings from '../components/RemoteSettings';
+
 export default function Settings() {
   const { refreshAll } = useApp();
 
@@ -64,6 +67,9 @@ export default function Settings() {
           <ThemeChoice />
         </div>
 
+        {isRemote && <RemoteSettings />}
+
+        {!isRemote && (
         <div className="card">
           <h2>Storage</h2>
 
@@ -80,6 +86,9 @@ export default function Settings() {
           </button>
         </div>
 
+        )}
+
+        {!isRemote && (
         <div className="card">
           <h2>V1 scope</h2>
 
@@ -88,6 +97,7 @@ export default function Settings() {
             database is used.
           </p>
         </div>
+        )}
       </div>
     </section>
   );

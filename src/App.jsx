@@ -13,9 +13,11 @@ import WeeklyReport from './pages/WeeklyReport';
 import History from './pages/History';
 import Settings from './pages/Settings';
 import Help from './pages/Help';
+import { AuthProvider } from './auth/AuthContext';
+import AuthGate from './auth/AuthGate';
 
 function Shell() {
-  const { loaded } = useApp();
+  const { loaded, loadError } = useApp();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const location = useLocation();
   const menuBtnRef = useRef(null);
@@ -42,6 +44,19 @@ function Shell() {
     if (wasOpen.current && !drawerOpen) menuBtnRef.current?.focus();
     wasOpen.current = drawerOpen;
   }, [drawerOpen]);
+
+  if (!loaded && loadError) {
+    return (
+      <div className="loading" role="alert">
+        <div className="loading-card">
+          <span>{loadError}</span>
+          <button className="btn btn-primary" onClick={() => window.location.reload()}>
+            Retry
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (!loaded) {
     return (
@@ -118,11 +133,15 @@ function Shell() {
 export default function App() {
   return (
     <ThemeProvider>
-      <AppProvider>
-        <HashRouter>
-          <Shell />
-        </HashRouter>
-      </AppProvider>
+      <AuthProvider>
+        <AuthGate>
+          <AppProvider>
+            <HashRouter>
+              <Shell />
+            </HashRouter>
+          </AppProvider>
+        </AuthGate>
+      </AuthProvider>
     </ThemeProvider>
   );
 }

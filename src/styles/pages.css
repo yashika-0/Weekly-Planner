@@ -443,3 +443,31 @@
   flex-direction: column;
   gap: var(--s2);
 }
+
+/* ---------- Sign in (API mode only) ---------- */
+
+.auth-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--s5);
+}
+
+.auth-card {
+  width: 100%;
+  max-width: 400px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s2);
+}
+
+.auth-card h1 {
+  font-size: 22px;
+  margin-bottom: var(--s3);
+}
+
+.auth-status {
+  padding: var(--s6);
+  text-align: center;
+}

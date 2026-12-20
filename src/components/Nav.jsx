@@ -1,4 +1,5 @@
 import React, { useEffect, useRef } from 'react';
+import { isRemote } from '../api/client';
 import { NavLink } from 'react-router-dom';
 import Icon from './Icon';
 import ThemeToggle from './ThemeToggle';
@@ -93,7 +94,7 @@ export default function Nav({ open = false, onClose = () => {} }) {
       </nav>
       <div className="sidebar-footer">
         <ThemeToggle withLabel />
-        <div className="footnote">Local-only. Nothing leaves this browser.</div>
+        <div className="footnote">{isRemote ? 'Signed in. Your planner is saved to your account.' : 'Local-only. Nothing leaves this browser.'}</div>
       </div>
     </aside>
   );

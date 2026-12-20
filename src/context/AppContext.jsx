@@ -9,6 +9,8 @@ import React, {
 } from 'react';
 
 import * as db from '../db';
+import { isRemote } from '../api/client';
+import * as remote from '../api/remote';
 import {
   DAYS,
   dateForDay,
@@ -16,128 +18,20 @@ import {
   mondayOf,
 } from '../utils/dates';
 import { generateSchedule } from '../utils/scheduler';
-import {
-  dayCompletion,
-  weekCompletion,
-} from '../utils/completion';
 import { pickMessage } from '../utils/motivation';
 import { planRollover } from '../utils/weekRollover';
+import {
+  DEFAULT_STREAKS,
+  computeStreaksData,
+  streaksEqual,
+} from '../../shared/streaks.js';
+import { buildWeeklyReport } from '../../shared/weeklyReport.js';
 
 const AppContext = createContext(null);
 
-const DEFAULT_STREAKS = {
-  currentStreak: 0,
-  longestStreak: 0,
-  totalConsistentDays: 0,
-};
-
-function computeStreaksData(allWeeks, allTasks, allRecords) {
-  const weeksById = Object.fromEntries(
-    allWeeks.map((w) => [w.id, w])
-  );
-
-  const byId = Object.fromEntries(
-    allTasks.map((t) => [t.id, t])
-  );
-
-  const consistentDates = new Set();
-  const plannedDates = new Set();
-  let totalConsistent = 0;
-
-  const sortedRecords = [...allRecords].sort((a, b) =>
-    a.date.localeCompare(b.date)
-  );
-
-  for (const rec of sortedRecords) {
-    const week = weeksById[rec.weekId];
-
-    if (!week || !week.schedule) {
-      continue;
-    }
-
-    const entries = week.schedule.days[rec.day] || [];
-
-    const { totalItems, completedItems } = dayCompletion(
-      entries,
-      byId,
-      rec
-    );
-
-    if (totalItems > 0) {
-      plannedDates.add(rec.date);
-    }
-
-    if (completedItems > 0) {
-      consistentDates.add(rec.date);
-      totalConsistent += 1;
-    }
-  }
-
-  // ---------- Longest streak ----------
-
-  const sortedDates = [...consistentDates].sort();
-
-  let longest = 0;
-  let run = 0;
-  let prev = null;
-
-  for (const d of sortedDates) {
-    if (prev) {
-      const prevDate = new Date(`${prev}T00:00:00`);
-      const curDate = new Date(`${d}T00:00:00`);
-      const diff = Math.round((curDate - prevDate) / 86400000);
-      run = diff === 1 ? run + 1 : 1;
-    } else {
-      run = 1;
-    }
-
-    longest = Math.max(longest, run);
-    prev = d;
-  }
-
-  // ---------- Current streak ----------
-
-  let current = 0;
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const todayIso = isoDate(today);
-  const earliestDate = sortedRecords[0]?.date || null;
-
-  if (earliestDate && consistentDates.size > 0) {
-    const cursor = new Date(today);
-
-    while (isoDate(cursor) >= earliestDate) {
-      const iso = isoDate(cursor);
-
-      if (consistentDates.has(iso)) {
-        current += 1;
-      } else if (iso !== todayIso && plannedDates.has(iso)) {
-        // A past planned day with no completed actionable item breaks the streak.
-        break;
-      }
-
-      cursor.setDate(cursor.getDate() - 1);
-    }
-  }
-
-  return {
-    currentStreak: current,
-    longestStreak: longest,
-    totalConsistentDays: totalConsistent,
-  };
-}
-
-function streaksEqual(a, b) {
-  return (
-    a?.currentStreak === b?.currentStreak &&
-    a?.longestStreak === b?.longestStreak &&
-    a?.totalConsistentDays === b?.totalConsistentDays
-  );
-}
-
 export function AppProvider({ children }) {
   const [loaded, setLoaded] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [weeks, setWeeks] = useState([]);
   const [tasks, setTasks] = useState([]);
   const [folders, setFolders] = useState([]);
@@ -145,8 +39,29 @@ export function AppProvider({ children }) {
   const [weeklyReports, setWeeklyReports] = useState([]);
   const [streaks, setStreaks] = useState(DEFAULT_STREAKS);
   const [usedMotivationIds, setUsedMotivationIds] = useState([]);
+  // Latest state for the API-mode branches (toggles send the opposite of what is shown).
+  const live = useRef({ dailyRecords: [], tasksById: {} });
 
   const refreshAll = useCallback(async () => {
+    if (isRemote) {
+      const data = await remote.bootstrap();
+      let used = [];
+      try {
+        used = await db.getMeta('usedMotivationIds', []);
+      } catch {
+        /* device-local preference; fine if unavailable */
+      }
+      setWeeks(data.weeks);
+      setTasks(data.tasks);
+      setFolders(data.folders);
+      setDailyRecords(data.dailyRecords);
+      setWeeklyReports(data.weeklyReports);
+      setStreaks(data.streaks);
+      setUsedMotivationIds(used);
+      setLoaded(true);
+      return;
+    }
+
     const [
       w,
       t,
@@ -192,7 +107,10 @@ export function AppProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    refreshAll();
+    refreshAll().catch((err) => {
+      console.error('Initial load failed', err);
+      if (isRemote) setLoadError(err.message || 'Could not load your data.');
+    });
   }, [refreshAll]);
 
   const activeWeek = useMemo(
@@ -210,6 +128,8 @@ export function AppProvider({ children }) {
     [tasks]
   );
 
+  live.current = { dailyRecords, tasksById };
+
   // ---------- Weeks ----------
 
   const createWeek = useCallback(
@@ -218,6 +138,16 @@ export function AppProvider({ children }) {
       capacities,
       fixedCommitments,
     }) => {
+      if (isRemote) {
+        const week = await remote.createWeek({
+          startDate: startDate || isoDate(mondayOf()),
+          capacities,
+          fixedCommitments: fixedCommitments || [],
+        });
+        await refreshAll();
+        return week;
+      }
+
       const id = db.idGen();
 
       const week = {
@@ -254,6 +184,12 @@ export function AppProvider({ children }) {
 
   const updateWeek = useCallback(
     async (weekId, patch) => {
+      if (isRemote) {
+        const week = await remote.updateWeek(weekId, patch);
+        await refreshAll();
+        return week;
+      }
+
       const existing = await db.getOne(
         'weeks',
         weekId
@@ -280,6 +216,12 @@ export function AppProvider({ children }) {
 
   const regenerateSchedule = useCallback(
     async (weekId) => {
+      if (isRemote) {
+        const week = await remote.generatePlan(weekId);
+        await refreshAll();
+        return week.schedule;
+      }
+
       const week = await db.getOne(
         'weeks',
         weekId
@@ -318,6 +260,12 @@ export function AppProvider({ children }) {
 
   const addFolder = useCallback(
     async (name) => {
+      if (isRemote) {
+        const folder = await remote.addFolder(name);
+        await refreshAll();
+        return folder;
+      }
+
       const folder = {
         id: db.idGen(),
         name,
@@ -335,6 +283,12 @@ export function AppProvider({ children }) {
 
   const addTask = useCallback(
     async (taskInput) => {
+      if (isRemote) {
+        const task = await remote.addTask(taskInput);
+        await refreshAll();
+        return task;
+      }
+
       const task = {
         id: db.idGen(),
         name: taskInput.name,
@@ -374,6 +328,12 @@ export function AppProvider({ children }) {
 
   const updateTask = useCallback(
     async (taskId, patch) => {
+      if (isRemote) {
+        const task = await remote.updateTask(taskId, patch);
+        await refreshAll();
+        return task;
+      }
+
       const existing = await db.getOne(
         'tasks',
         taskId
@@ -411,6 +371,12 @@ export function AppProvider({ children }) {
 
   const deleteTask = useCallback(
     async (taskId) => {
+      if (isRemote) {
+        await remote.deleteTask(taskId);
+        await refreshAll();
+        return;
+      }
+
       await db.remove('tasks', taskId);
       await refreshAll();
     },
@@ -421,6 +387,10 @@ export function AppProvider({ children }) {
 
   const recomputeStreaks = useCallback(
     async () => {
+      if (isRemote) {
+        return; // streaks come from the server with every refresh
+      }
+
       const [allWeeks, allTasks, allRecords, existingMeta] = await Promise.all([
         db.getAll('weeks'),
         db.getAll('tasks'),
@@ -441,6 +411,12 @@ export function AppProvider({ children }) {
 
   const reopenTask = useCallback(
     async (taskId) => {
+      if (isRemote) {
+        await remote.reopenTask(taskId);
+        await refreshAll();
+        return;
+      }
+
       const task = await db.getOne('tasks', taskId);
 
       if (!task) {
@@ -513,6 +489,14 @@ export function AppProvider({ children }) {
       taskId,
       miniTaskId
     ) => {
+      if (isRemote) {
+        const rec = live.current.dailyRecords.find((r) => r.id === `${weekId}_${day}`);
+        const has = (rec?.completedMiniTaskIds || []).includes(miniTaskId);
+        await remote.setMiniTask(weekId, day, miniTaskId, !has);
+        await refreshAll();
+        return;
+      }
+
       const recId =
         `${weekId}_${day}`;
 
@@ -628,6 +612,16 @@ export function AppProvider({ children }) {
       day,
       taskId
     ) => {
+      if (isRemote) {
+        // A task with mini-tasks is completed through them.
+        if (live.current.tasksById[taskId]?.miniTasks?.length > 0) return;
+        const rec = live.current.dailyRecords.find((r) => r.id === `${weekId}_${day}`);
+        const has = (rec?.completedTaskIds || []).includes(taskId);
+        await remote.setTask(weekId, day, taskId, !has);
+        await refreshAll();
+        return;
+      }
+
       const task =
         await db.getOne(
           'tasks',
@@ -749,6 +743,14 @@ export function AppProvider({ children }) {
 
   const toggleCommitmentDone = useCallback(
     async (weekId, day, commitmentId) => {
+      if (isRemote) {
+        const rec = live.current.dailyRecords.find((r) => r.id === `${weekId}_${day}`);
+        const has = (rec?.completedCommitmentIds || []).includes(commitmentId);
+        await remote.setCommitment(weekId, day, commitmentId, !has);
+        await refreshAll();
+        return;
+      }
+
       const recId = `${weekId}_${day}`;
 
       const rec = await db.getOne(
@@ -825,157 +827,30 @@ export function AppProvider({ children }) {
 
   // ---------- Weekly report / carry forward / close ----------
 
-  const buildWeeklyReportData =
-    useCallback(
-      (week) => {
-        if (
-          !week ||
-          !week.schedule
-        ) {
-          return null;
-        }
+  const buildWeeklyReportData = useCallback(
+    (week) => {
+      if (!week || !week.schedule) return null;
 
-        const weekRecords =
-          dailyRecords.filter(
-            (r) =>
-              r.weekId === week.id
-          );
-
-        const dayStats =
-          DAYS.map((d) => {
-            const rec =
-              weekRecords.find(
-                (r) => r.day === d
-              );
-
-            const entries =
-              week.schedule.days[d] ||
-              [];
-
-            return {
-              day: d,
-              ...dayCompletion(
-                entries,
-                tasksById,
-                rec
-              ),
-            };
-          });
-
-        const overall =
-          weekCompletion(
-            dayStats
-          );
-
-        const scheduledTaskIds =
-          new Set(
-            DAYS.flatMap((d) =>
-              (
-                week.schedule
-                  .days[d] || []
-              ).map(
-                (e) => e.taskId
-              )
-            )
-          );
-
-        const completedTaskIds =
-          new Set();
-
-        const incompleteTaskIds =
-          [];
-
-        scheduledTaskIds.forEach(
-          (taskId) => {
-            const task =
-              tasksById[taskId];
-
-            if (!task) {
-              return;
-            }
-
-            let items;
-            let done;
-
-            if (task.miniTasks?.length) {
-              items = task.miniTasks.length;
-
-              done = task.miniTasks.filter(
-                (mt) =>
-                  weekRecords.some(
-                    (r) =>
-                      (
-                        r.completedMiniTaskIds ||
-                        []
-                      ).includes(mt.id)
-                  )
-              ).length;
-            } else {
-              /*
-               * A plain task may be scheduled across more than
-               * one day (auto-split, when it didn't fit in one
-               * sitting). Each day's session is its own
-               * actionable item, so this task only counts as
-               * complete once every one of those days has been
-               * checked off - matching dayCompletion() above.
-               */
-              const scheduledDays = DAYS.filter((d) =>
-                (week.schedule.days[d] || []).some(
-                  (e) => e.taskId === taskId
-                )
-              );
-
-              items = scheduledDays.length;
-
-              done = scheduledDays.filter((d) => {
-                const rec = weekRecords.find(
-                  (r) => r.day === d
-                );
-
-                return (
-                  rec?.completedTaskIds || []
-                ).includes(taskId);
-              }).length;
-            }
-
-            if (items > 0 && done >= items) {
-              completedTaskIds.add(
-                taskId
-              );
-            } else {
-              incompleteTaskIds.push(
-                taskId
-              );
-            }
-          }
-        );
-        const consistencyDays =
-          dayStats.filter(
-            (d) =>
-              d.completedItems > 0
-          ).length;
-
-        return {
-          dayStats,
-          overall,
-          completedTaskIds: [
-            ...completedTaskIds,
-          ],
-          incompleteTaskIds,
-          consistencyDays,
-        };
-      },
-      [
-        dailyRecords,
-        tasksById,
-      ]
-    );
+      return buildWeeklyReport(
+        week,
+        dailyRecords.filter((r) => r.weekId === week.id),
+        tasksById
+      );
+    },
+    [dailyRecords, tasksById]
+  );
 
   const closeWeek = useCallback(
     async (
       weekId,
       carryTaskIds
     ) => {
+      if (isRemote) {
+        await remote.closeWeek(weekId, carryTaskIds || []);
+        await refreshAll();
+        return;
+      }
+
       const week =
         await db.getOne(
           'weeks',
@@ -1064,6 +939,12 @@ export function AppProvider({ children }) {
     rolloverRunning.current = true;
 
     try {
+      if (isRemote) {
+        const result = await remote.rollover();
+        if (result?.changed) await refreshAll();
+        return;
+      }
+
       const [w, t] = await Promise.all([
         db.getAll('weeks'),
         db.getAll('tasks'),
@@ -1128,6 +1009,7 @@ export function AppProvider({ children }) {
 
   const value = {
     loaded,
+    loadError,
     weeks,
     tasks,
     folders,
