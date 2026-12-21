@@ -2,6 +2,7 @@
 services:
   - type: web
     name: weekly-planner-api
+    region: singapore
     runtime: node
     plan: free
     buildCommand: cd backend && npm ci
