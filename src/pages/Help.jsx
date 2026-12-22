@@ -76,6 +76,9 @@ export default function Help() {
               <strong>Streaks.</strong> A day counts when you complete at least one item.
               Your current streak breaks if a past day that had work planned has nothing
               completed. Today, and days with nothing planned, never break it.
+              The current streak counts up to today, so items you finish ahead of time
+              raise your consistent days and longest streak now, and your current
+              streak once that day arrives.
             </li>
           </ul>
         </section>
